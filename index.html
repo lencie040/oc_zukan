@@ -502,6 +502,41 @@ body[data-tab=admin] #tray{display:none}
  #ad-reset{font-size:12px;padding-inline:8px}
 }
 
+/* 既存キャラの検索と変更箇所 */
+.ad-modes{display:flex;gap:4px;background:var(--sf);border:1px solid var(--ln);border-radius:12px;padding:4px;margin:0 0 16px;width:fit-content;max-width:100%}
+.ad-modes button{font-weight:bold;border:none;border-radius:8px;padding:8px 18px}
+.ad-modes [aria-pressed=true],.ad-diff button{background:var(--ac-grad);color:var(--on-ac)}
+#ad-search-panel{padding:14px;margin-bottom:16px;background:var(--sf);border:1px solid var(--ln);border-radius:16px;box-shadow:var(--sh1)}
+.ad-search-head,.ad-diff-actions{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.ad-search-head label{font-weight:bold}
+#ad-count{font-size:13px;color:var(--sub);margin-right:auto}
+#ad-resume{margin-top:10px;width:100%;color:var(--ac);background:var(--ac2);font-weight:bold}
+#ad-results{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,296px),1fr));gap:6px;max-height:min(38vh,320px);overflow:auto;overscroll-behavior:contain;margin-top:10px;padding:3px}
+#ad-results button{display:grid;grid-template-columns:auto 1fr;gap:0 12px;text-align:left;align-items:center;overflow-wrap:anywhere;border-radius:10px}
+#ad-results small{color:var(--sub)}
+#ad-results small:first-child{grid-row:span 2;color:var(--ac);font-weight:bold;font-variant-numeric:tabular-nums}
+#ad-results strong{font-size:15px}
+#ad-form .ad-changed{color:var(--ac)}
+#admin .ad-changed :is(input,select,textarea){border-color:var(--ac);background-color:color-mix(in srgb,var(--ac2) 50%,var(--sf))}
+#ad-changes{display:grid;gap:10px;min-width:0}
+.ad-diff{background:var(--bg);padding:10px;border-radius:10px;font-size:13px;display:grid;gap:6px}
+.ad-diff span{color:var(--sub)}
+.ad-diff-actions a{font-weight:bold;color:var(--ac)}
+.ad-diff-actions button{font-weight:bold;border:0}
+#ad-reset:disabled{opacity:.6}
+#admin:has(#ad-existing[aria-pressed=true]) aside{position:static}
+@media(max-width:560px){
+ .ad-modes{width:100%}
+ .ad-modes button{flex:1;padding:7px 3px;font-size:13px}
+ .ad-head>div{min-width:0;overflow-wrap:anywhere}
+}
+
+#ad-changes{scroll-margin-top:155px}
+#ad-see-changes{background:var(--ac2);color:var(--ac);font-weight:bold;border-radius:12px;padding-block:10px}
+#admin:has(#ad-search-panel:not([hidden])) .ad-modes #ad-existing{background:var(--ac-grad);color:var(--on-ac)}
+#admin:has(#ad-search-panel:not([hidden])) .ad-modes #ad-new{background:var(--sf);color:var(--ink)}
+@media(max-width:850px){#ad-changes{scroll-margin-top:12px}#ad-see-changes{display:none}}
+
 nav button[data-t="world-map"]{white-space:normal;line-height:1.2}
 @media(max-width:620px){
  #wm-root .group-head{grid-template-columns:minmax(0,1fr) auto;gap:8px}
@@ -751,8 +786,18 @@ dialog[open]:not(#lb):not(.panel){animation:dlg-in .22s cubic-bezier(.2,.8,.2,1)
   <dialog id="wm-panel" class="panel" aria-labelledby="wm-p-title"></dialog>
 </section>
 <section id="admin" hidden aria-labelledby="ad-title">
+ <div class="ad-modes" role="group" aria-label="キャラの管理">
+  <button type="button" id="ad-new" aria-pressed="true">新規追加</button>
+  <button type="button" id="ad-existing" aria-pressed="false" aria-controls="ad-search-panel">既存キャラを編集</button>
+ </div>
+ <section id="ad-search-panel" hidden aria-label="キャラを選択">
+  <div class="ad-search-head"><label for="ad-search">編集するキャラを選択</label><span id="ad-count" role="status"></span><button type="button" id="ad-close-search">閉じる</button></div>
+  <input id="ad-search" type="search" placeholder="名前・読み・全界番号・漢字で検索" autocomplete="off">
+  <button type="button" id="ad-resume" hidden></button>
+  <div id="ad-results"></div>
+ </section>
  <div class="ad-head">
-  <div><h2 id="ad-title">オリキャラを追加</h2><p>名前と全界番号は必須です。下書きはこのブラウザに保存されます。</p></div>
+  <div><h2 id="ad-title">オリキャラを追加</h2><p id="ad-context">名前と全界番号は必須です。下書きはこのブラウザに保存されます。</p></div>
   <button type="button" id="ad-reset">下書きを消去</button>
  </div>
  <button type="button" id="ad-jump">プレビュー・コピーへ ↓</button>
@@ -777,6 +822,7 @@ dialog[open]:not(#lb):not(.panel){animation:dlg-in .22s cubic-bezier(.2,.8,.2,1)
    </section>
    <details><summary>特性・専用技</summary><div class="ad-fields" id="ad-skills"></div></details>
    <details><summary>登場情報・モチーフ曲・受賞</summary><div class="ad-fields" id="ad-extra"></div></details>
+   <button id="ad-see-changes" type="button" hidden>変更内容と貼り付け先を確認</button>
   </form>
   <aside>
    <div class="ad-box">
@@ -784,10 +830,11 @@ dialog[open]:not(#lb):not(.panel){animation:dlg-in .22s cubic-bezier(.2,.8,.2,1)
     <div id="ad-preview"></div>
     <div class="ad-actions">
      <button type="button" id="ad-copy"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M5 16H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v1"/></svg>シート用に1行コピー</button>
+     <div id="ad-changes" hidden></div>
      <p id="ad-msg" role="status"></p>
      <textarea id="ad-fallback" rows="2" hidden readonly aria-label="手動コピー用の1行"></textarea>
      <a id="ad-link" target="_blank" rel="noopener noreferrer">キャラシートを開く ↗</a>
-     <p>空き行の<b>A列</b>を1回選び、貼り付けます。A〜AT列に計算式も入ります。ランク画像はシートで追加してください。</p>
+     <p id="ad-add-help">空き行の<b>A列</b>を1回選び、貼り付けます。A〜AT列に計算式も入ります。ランク画像はシートで追加してください。</p>
      <p>編集権限のある方が貼り付けた後、上の「データ更新」から「URLから取得」を押すと図鑑に反映されます。</p>
     </div>
    </div>
@@ -849,7 +896,7 @@ const S2CSV=`族,ID,キャラクター名,ランク,読み方,モチーフ駅代
 
 function csvRows(s){const R=[];let r=[],f='',q=false;for(let i=0;i<s.length;i++){const c=s[i];if(q){if(c=='"'){if(s[i+1]=='"'){f+='"';i++}else q=false}else f+=c}else if(c=='"')q=true;else if(c==','){r.push(f);f=''}else if(c=='\n'||c=='\r'){if(c=='\r'&&s[i+1]=='\n')i++;r.push(f);f='';R.push(r);r=[]}else f+=c}if(f!==''||r.length){r.push(f);R.push(r)}return R}
 function parseChart(s){const R=csvRows(s).filter(r=>r.length>1),H=R[0].slice(1).map(x=>x.trim()),M={};R.slice(1).forEach(r=>{const a=(r[0]||'').trim();if(!a)return;M[a]={};H.forEach((d,j)=>{const v=parseFloat(r[j+1]);M[a][d]=isNaN(v)?1:v})});return{H,M}}
-function parseCSV(s){const R=csvRows(s);const h=R.shift().map(x=>x.trim());return R.map(row=>{const o={};h.forEach((k,j)=>{const v=(row[j]||'').trim();if(k&&v!=='')o[k]=v});return o}).filter(o=>o['キャラ名'])}
+function parseCSV(s){const R=csvRows(s);const h=R.shift().map(x=>x.trim());return R.map((row,i)=>{const o={_sheetRow:i+2};h.forEach((k,j)=>{const v=(row[j]||'').trim();if(k&&v!=='')o[k]=v});return o}).filter(o=>o['キャラ名'])}
 const CM={白:'#f4f4f2',水:'#4fb3e8',橙:'#f39a2d',薄水:'#bfe6f5',黄:'#f6d630',黒:'#2a2a2e',灰:'#9a9ea5',緑:'#3fa65a',黄緑:'#a6d03c',薄桃:'#f8d0dc',紫:'#8a5cc2',薄橙:'#f9cfa0',薄黄:'#fbf0a6',赤:'#d93a3a',桃:'#ee7fa6',薄紫:'#d9c6ee',薄赤:'#f2a1a1',虹:'#c77dff',薄青:'#a9c8f2',濃緑:'#1f6b3a',青:'#2f6fd6',青緑:'#25a89a',茶:'#8a5a3a',薄黄緑:'#d6e8a0',濃茶:'#5a3a24',濃黄:'#d6a800',薄茶:'#c9a688'};
 const RB='linear-gradient(90deg,#e55,#fb4,#6c6,#4bd,#96e)';
 const TC={水:'#9cd3f5',飛:'#c4dcf3',妖:'#f6c4dc',無:'#d5d8dc',古:'#d9c2a0',電:'#f7e27a',鋼:'#b9c6d1',食:'#f8c58f',草:'#a9dca0',氷:'#b5eaf0',炎:'#f4a38c',超:'#e5b3ee',闇:'#a99cc4',霊:'#c3b0e0',悪:'#a0a0b0',花:'#f9b9c9',光:'#fff0a0'};
@@ -1270,7 +1317,7 @@ function detailFull(i){const c=DATA[i],b=num(c['合計種族値']),f5=num(c['5�
  const sw=cols(c).map(x=>`<span class="sw" style="background:${x==='虹'?RB:CM[x]||'#ccc'}"></span>${esc(x)}`).join('　');
  const ab=[['通常特性1',c['通常特性1']],['通常特性2',c['通常特性2']],['夢特性',c['夢特性']]].filter(x=>x[1]).map(x=>`<p class="ab"><b>${x[0]}</b><br>${esc(x[1])}</p>`).join('')+(c['夢特性解禁方法']?`<p class="ab"><b>夢特性解禁</b><br>${esc(c['夢特性解禁方法'])}</p>`:'');
  const mv=[c['専用技1'],c['専用技2'],c['専用技3']].filter(Boolean).map(esc).join(' / ');
- $('#dlg').innerHTML=`<button class="x" id="cl">閉じる</button><div class="dh">${tile(c)}<div><h2>${esc(c['キャラ名'])}</h2><div class="no">No.${esc(displayNumber(c['全界番号']))} ・ ${esc(c['キャラ名読み'])}${c['受賞']?' ・ '+esc(c['受賞']):''}</div><div class="ty">${chips(c)}</div>${c['データ']==='S2'?'':`<button class="cmpd" data-c="${c._i}">${CMP.includes(c._i)?'比較から外す':'比較に追加'}</button>`}<button class="ptd" data-c="${c._i}">パーティに追加</button></div></div>
+ $('#dlg').innerHTML=`<button class="x" id="cl">閉じる</button><div class="dh">${tile(c)}<div><h2>${esc(c['キャラ名'])}</h2><div class="no">No.${esc(displayNumber(c['全界番号']))} ・ ${esc(c['キャラ名読み'])}${c['受賞']?' ・ '+esc(c['受賞']):''}</div><div class="ty">${chips(c)}</div>${c['データ']==='S2'?'':`<button type="button" data-edit-character="${c._i}">このキャラを編集</button> <button class="cmpd" data-c="${c._i}">${CMP.includes(c._i)?'比較から外す':'比較に追加'}</button>`}<button class="ptd" data-c="${c._i}">パーティに追加</button></div></div>
  ${c._cc?ccBlock(c):''}${c._base?`<div class="sec"><div class="cc">これは <b>${esc(c._base['キャラ名'])}</b> の色違い[CC]です。特性・コスト・戦闘力が本家と異なります。<br><button class="ln" data-open="${c._base._i}">本家を開く</button></div></div>`:''}<div class="sec"><h3>${b?`種族値 合計 ${b}`:f5?`5ステ合計 ${f5}（IQ除く）`:'種族値'}</h3>${b||f5?stats:'<div class="no">未設定</div>'}</div>
  ${b?`<div class="sec"><h3>指数・戦力</h3><dl>${row('防御指数(物理)',c['防御指数(物理)'])}${row('防御指数(魔法)',c['防御指数(魔法)'])}${row('火力指数(物理)',c['火力指数(物理)'])}${row('火力指数(魔法)',c['火力指数(魔法)'])}${row('戦闘力',c['戦闘力'])}${row('CP',c['CP'])}${row('コスト',c['コスト'])}${row('最大ランク',c['最大ランク(並び替え用)'])}</dl></div>`:''}
  ${ab?`<div class="sec"><h3>特性</h3>${ab}</div>`:''}
@@ -1311,7 +1358,7 @@ $('#ctl').addEventListener('change',e=>{const t=e.target;if(t.dataset.f!==undefi
 $('#ctl').addEventListener('click',e=>{if(e.target.id==='dir'){st.desc=!st.desc;e.target.textContent=st.desc?'降順':'昇順';view()}
  if(e.target.id==='rs'){st.q='';st.f={};st.sort='シート順';st.desc=false;st.cc=false;st.nost=false;st.il=false;$('#q').value='';buildCtl();view()}});
 $('main').addEventListener('click',e=>{const m=e.target.closest('.cmp');if(m){tog(+m.dataset.c);return}const b=e.target.closest('.card,.rr,.sb');if(b)gotoChar(+b.dataset.i)});
-$('#dlg').addEventListener('click',e=>{const pb=e.target.closest('.ptd');if(pb){addP(DATA[+pb.dataset.c]['全界番号']);return}const cb=e.target.closest('.cmpd');if(cb){const i=+cb.dataset.c;tog(i);cb.textContent=CMP.includes(i)?'比較から外す':'比較に追加';return}const z=e.target.closest('.tile[data-zoom]');if(z){$('#lb img').src=z.dataset.zoom;$('#lb').showModal();return}const o=e.target.closest('[data-open]');if(o){detailFull(+o.dataset.open);return}if(e.target.id==='cl'||e.target===$('#dlg'))$('#dlg').close()});
+$('#dlg').addEventListener('click',e=>{const edit=e.target.closest('[data-edit-character]');if(edit){characterEditor.openFromDetail(DATA[+edit.dataset.editCharacter]);return}const pb=e.target.closest('.ptd');if(pb){addP(DATA[+pb.dataset.c]['全界番号']);return}const cb=e.target.closest('.cmpd');if(cb){const i=+cb.dataset.c;tog(i);cb.textContent=CMP.includes(i)?'比較から外す':'比較に追加';return}const z=e.target.closest('.tile[data-zoom]');if(z){$('#lb img').src=z.dataset.zoom;$('#lb').showModal();return}const o=e.target.closest('[data-open]');if(o){detailFull(+o.dataset.open);return}if(e.target.id==='cl'||e.target===$('#dlg'))$('#dlg').close()});
 $('#dlg').addEventListener('close',()=>{try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}});
 
 
@@ -1678,9 +1725,7 @@ const characterEditor=(()=>{
   for(const name of columns.slice(36,40))field('skills',name,{span:'wide',long:true});
   for(const name of columns.slice(40,43))field('skills',name);
   for(const name of ['初登場作品','初登場日','モチーフ曲','受賞'])field('extra',name,{span:'half',list:name==='初登場作品'?[name]:null});
-  let draft;
-  try{draft=JSON.parse(LS.g(key))}catch{}
-  for(const [name,el] of fields)if(typeof draft?.[name]==='string')el.value=draft[name];
+  restore();
   ready=true;
  }
  const raw=()=>Object.fromEntries(Array.from(fields,([k,el])=>[k,el.value]));
@@ -1698,8 +1743,180 @@ const characterEditor=(()=>{
   $('#ad-msg').textContent=text;
   $('#ad-msg').classList.toggle('error',error);
  }
+ const editKey='oc_existing_draft_v1';
+ const search=$('#ad-search'),results=$('#ad-results'),changes=$('#ad-changes');
+ let editing=false,edit=null,newDraft={},sheetURL='',source=null,baseline={},current=null;
+ function restore(){
+  try{newDraft=JSON.parse(LS.g(key))||{}}catch{}
+  try{
+   const saved=JSON.parse(LS.g(editKey));
+   if(saved?.original?.キャラ名&&saved.fields){
+    edit=saved;
+    editing=LS.g('oc_editor_mode')==='edit';
+   }
+  }catch{}
+ }
+ function fill(data){
+  for(const [k,el] of fields)el.value=data?.[k]??'';
+  picker.value='';
+ }
+ function setMode(mode){
+  editing=mode;
+  LS.s('oc_editor_mode',mode?'edit':'new');
+  if(mode){
+   fill(edit.original);
+   baseline=values();
+  }
+  fill(mode?edit.fields:newDraft);
+  for(const d of form.querySelectorAll('details'))d.open=false;
+  $('#ad-search-panel').hidden=true;
+  $('#ad-title').textContent=mode?'オリキャラを編集':'オリキャラを追加';
+  $('#ad-new').setAttribute('aria-pressed',!mode);
+  $('#ad-existing').setAttribute('aria-pressed',mode);
+  $('#ad-reset').textContent=mode?'変更を元に戻す':'下書きを消去';
+  $('#ad-copy').hidden=mode;
+  $('#ad-add-help').hidden=mode;
+  changes.hidden=!mode;
+  $('#ad-pick').hidden=mode;
+  $('#ad-see-changes').hidden=!mode;
+  if(mode)reconcile();
+  preview();
+ }
+ function syncTarget(){
+  if(!editing)return;
+  const original=edit.original;
+  const hits=characters.filter(c=>c.全界番号===original.全界番号&&c.キャラ名===original.キャラ名);
+  current=hits.length===1?hits[0]:null;
+  const loaded=edit.sheet===sheetURL&&current&&MAIN!==CSV&&source===MAIN;
+  const row=loaded?current._sheetRow:null;
+  $('#ad-context').textContent=`編集中　#${original.全界番号}　${original.キャラ名}${row?'　·　シート '+row+' 行目':''}`;
+  $('#ad-link').href=sheetURL+(row?'&range=A'+row:'');
+  $('#ad-link').textContent=row?'シートの '+row+' 行目を開く ↗':'キャラシートを開く ↗';
+  return row;
+ }
+ function updateSearch(){
+  const normalize=s=>String(s||'').normalize('NFKC').toLowerCase().replace(/[ァ-ヶ]/g,ch=>String.fromCharCode(ch.charCodeAt(0)-96)).replace(/\s+/g,'');
+  const q=normalize(search.value).replace(/^#/,'');
+  const number=normalize(padded(q));
+  const matches=characters.filter(c=>normalize(c.全界番号)===number||[c.キャラ名,c.キャラ名読み,c.全界番号,c.漢字].some(s=>normalize(s).includes(q)));
+  const exact=c=>normalize(c.全界番号)===number||normalize(c.キャラ名)===q;
+  if(q)matches.sort((a,b)=>Number(exact(b))-Number(exact(a)));
+  $('#ad-count').textContent=matches.length?matches.length+'体':'該当するキャラはいません';
+  const buttons=matches.map(c=>{
+   const b=document.createElement('button');
+   b.type='button';
+   b.innerHTML=`<small>#${esc(c.全界番号)}</small><strong>${esc(c.キャラ名)}</strong><small>${esc(c.キャラ名読み)}</small>`;
+   b.onclick=()=>openCharacter(c);
+   return b;
+  });
+  results.replaceChildren(...buttons);
+  results.scrollTop=0;
+ }
+ function openCharacter(c){
+  const same=edit&&edit.original.全界番号===c.全界番号&&edit.original.キャラ名===c.キャラ名&&edit.sheet===sheetURL;
+  if(!same||!edit.dirty){
+   if(!same&&edit?.dirty&&!confirm('「'+edit.original.キャラ名+'」の編集下書きを破棄して、別のキャラを開きますか？'))return;
+   const original=Object.fromEntries([...fields.keys()].map(k=>[k,c[k]||'']));
+   edit={original,fields:{...original},sheet:sheetURL,dirty:false};
+  }
+  if($('#dlg').open)$('#dlg').close();
+  setMode(true);
+  save();
+  scrollTo(0,0);
+ }
+ $('#ad-new').onclick=()=>{
+  setMode(false);
+  $('#ad-link').href=sheetURL;
+  $('#ad-link').textContent='キャラシートを開く ↗';
+  $('#ad-context').textContent='名前と全界番号は必須です。下書きはこのブラウザに保存されます。';
+ };
+ $('#ad-existing').onclick=()=>{
+  const panel=$('#ad-search-panel');
+  panel.hidden=!panel.hidden;
+  if(panel.hidden)return;
+  search.value='';
+  $('#ad-resume').hidden=!edit;
+  if(edit)$('#ad-resume').textContent='編集に戻る　'+edit.original.キャラ名;
+  updateSearch();
+  search.focus();
+ };
+ $('#ad-resume').onclick=()=>setMode(true);
+ $('#ad-close-search').onclick=()=>$('#ad-search-panel').hidden=true;
+ search.oninput=updateSearch;
+ search.onkeydown=e=>{
+  if(e.key==='Escape')$('#ad-search-panel').hidden=true;
+  if(e.key==='Enter'&&!e.isComposing)results.firstElementChild?.click();
+ };
+ const col=i=>(i>=26?'A':'')+String.fromCharCode(65+i%26);
+ function differences(c){
+  return columns.flatMap((k,i)=>fields.has(k)&&baseline[k]!==c[k]?[{k,i,value:c[k]}]:[]);
+ }
+ function renderChanges(c){
+  const row=syncTarget(),diff=differences(c);
+  const dirty=new Set(diff.map(x=>x.k));
+  for(const [k,el] of fields)el.closest('label').classList.toggle('ad-changed',dirty.has(k));
+  $('#ad-reset').disabled=!diff.length&&!!current&&edit.sheet===sheetURL;
+  const wrong=edit.sheet!==sheetURL||!current;
+  const blocks=[];
+  for(const item of diff){
+   const last=blocks.at(-1);
+   if(item.value&&last?.at(-1).value&&last.at(-1).i===item.i-1)last.push(item);
+   else blocks.push([item]);
+  }
+  changes.innerHTML=`<h3>変更した項目　${diff.length}件</h3>`;
+  const explain=document.createElement('p');
+  explain.textContent=wrong?'元の名前と番号が一致するキャラが見つかりません。シートを確認して、キャラを選び直してください。':
+   !row?'行番号を確認できません。シートで名前と番号を照合するか、「データ更新」から最新のデータを取得してください。':
+   !diff.length?'項目を編集すると、ここに変更内容と貼り付け先が表示されます。':
+   `「${edit.original.キャラ名}」の${row}行目を確認し、変更箇所ごとに反映してください。画像・計算式はそのまま残ります。`;
+  changes.append(explain);
+  for(const block of blocks){
+   const start=col(block[0].i)+(row||''),last=col(block.at(-1).i)+(row||'');
+   const range=block.length>1?start+':'+last:start;
+   const box=document.createElement('div');
+   box.className='ad-diff';
+   for(const {k,value} of block){
+    const display=v=>k===rankKey?(RKL[v]||v):v;
+    box.insertAdjacentHTML('beforeend',`<div><b>${esc(k===rankKey?'最大ランク':k)}</b> <span>${esc(display(baseline[k])||'空欄')}</span> → ${esc(display(value)||'空欄')}</div>`);
+   }
+   const actions=document.createElement('div');
+   actions.className='ad-diff-actions';
+   if(row){
+    const link=document.createElement('a');
+    link.href=sheetURL+'&range='+range;
+    link.target='_blank';
+    link.rel='noopener noreferrer';
+    link.textContent=range+' を開く ↗';
+    actions.append(link);
+   }else if(!wrong&&MAIN===CSV)actions.append(range+' 列');
+   if(block[0].value){
+    const copy=document.createElement('button');
+    copy.type='button';
+    copy.disabled=wrong||(!row&&MAIN!==CSV);
+    copy.textContent=block.length===1?'コピー':block.length+'項目をコピー';
+    copy.dataset.label=copy.textContent;
+    copy.onclick=()=>copyValues(block,row?start:start+'列',copy);
+    actions.append(copy);
+   }else if(fields.get(block[0].k).required)actions.append('必須項目を入力してください');
+   else actions.append('セルの値を消去');
+   box.append(actions);
+   changes.append(box);
+  }
+ }
+ function highlightReset(){
+  for(const el of fields.values())el.closest('label').classList.remove('ad-changed');
+  $('#ad-reset').disabled=false;
+ }
+ function openFromDetail(c){
+  if(c.データ==='S2')return;
+  refresh();
+  openCharacter(c);
+  if(!$('#dlg').open)tab('admin');
+ }
+
  function refresh(){
-  if(!ready)build();
+  const initial=!ready;
+  if(initial)build();
   characters=DATA.filter(c=>c.データ!=='S2');
   for(const [list,keys] of lists){
    const opts=new Set(keys[0]==='カラー1'?Object.keys(CM):[]);
@@ -1713,13 +1930,50 @@ const characterEditor=(()=>{
   for(const [i,w] of slots.entries())picker.add(new Option(`${w.team}　${w.label}　#${w.id}（残り${w.count}枠）`,i));
   const url=LS.g('oc_url')||SHEET;
   const id=url.match(/\/d\/([\w-]+)/)?.[1],gid=url.match(/[#&?]gid=(\d+)/)?.[1]||'0';
-  $('#ad-link').href=id?`https://docs.google.com/spreadsheets/d/${id}/edit#gid=${gid}`:SHEET;
-  preview();
+  sheetURL=id?`https://docs.google.com/spreadsheets/d/${id}/edit#gid=${gid}`:SHEET;
+  const header=csvRows(MAIN.split(/\r?\n/,1)[0])[0].map(k=>k.trim());
+  source=columns.every((k,i)=>header[i]===k)?MAIN:null;
+  $('#ad-link').href=sheetURL;
+  if(initial)setMode(editing);
+  else{
+   if(!$('#ad-search-panel').hidden)updateSearch();
+   if(editing)reconcile();
+   preview();
+  }
+ }
+ // 同じ行が更新されたとき、入力中の項目を残してシート側の変更を読み直す。
+ function reconcile(){
+  syncTarget();
+  if(edit.sheet!==sheetURL||!source)return;
+  // 名前・番号を貼り付けた直後も、元の行と入力内容がともに一致した場合だけ追跡する。
+  if(!current){
+   const v=values();
+   const matches=characters.filter(c=>c._sheetRow===edit.row&&
+    [edit.original.全界番号,v.全界番号].includes(c.全界番号)&&
+    [edit.original.キャラ名,v.キャラ名].includes(c.キャラ名));
+   if(matches.length!==1)return;
+   current=matches[0];
+  }
+  edit.row=current._sheetRow;
+  const pending=new Set(differences(values()).map(x=>x.k));
+  const draft=raw();
+  for(const k of fields.keys()){
+   const next=current[k]||'';
+   if(!pending.has(k))draft[k]=next;
+   edit.original[k]=next;
+  }
+  fill(edit.original);
+  baseline=values();
+  fill(draft);
+  edit.fields=raw();
+  edit.dirty=differences(values()).length>0;
+  LS.s(editKey,JSON.stringify(edit));
  }
  function duplicate(c){
-  const found=characters.find(x=>c.全界番号&&padded(x.全界番号||'')===c.全界番号);
+  const others=editing?characters.filter(x=>x!==current):characters;
+  const found=others.find(x=>c.全界番号&&padded(x.全界番号||'')===c.全界番号);
   if(found)return `全界番号 ${c.全界番号} は「${found.キャラ名}」が使用中です。${found.キャラ名===c.キャラ名?'すでに登録されています。':''}`;
-  return characters.some(x=>x.キャラ名===c.キャラ名)?'同名のキャラが登録されています。':'';
+  return others.some(x=>x.キャラ名===c.キャラ名)?'同名のキャラが登録されています。':'';
  }
  function preview(){
   manual.hidden=true;
@@ -1735,12 +1989,18 @@ const characterEditor=(()=>{
    </div><div class="ad-badges">${chips(c)}</div>
    <div class="ad-metrics"><div><small>最大ランク</small><b>${c[rankKey]?esc(fields.get(rankKey).selectedOptions[0].text):'—'}</b></div><div><small>合計種族値</small><b>${total}</b></div><div><small>コスト</small><b>${esc(c.コスト||'—')}</b></div></div>`;
   for(const b of $('#ad-types').children)b.setAttribute('aria-pressed',types.includes(b.textContent));
+  if(editing)renderChanges(c);
+  else highlightReset();
   const warning=duplicate(c);
-  message(warning||(MAIN===CSV?'保存データから空き番号を表示しています。最新の空き状況はシートで確認してください。':''),!!warning);
+  message(warning||(!editing&&MAIN===CSV?'保存データから空き番号を表示しています。最新の空き状況はシートで確認してください。':''),!!warning);
  }
  function save(){
   preview();
-  try{localStorage.setItem(key,JSON.stringify(raw()))}catch{message('このブラウザでは下書きを保存できません。閉じる前にコピーしてください。',true)}
+  if(editing){
+   edit.fields=raw();
+   edit.dirty=differences(values()).length>0;
+  }else newDraft=raw();
+  try{localStorage.setItem(editing?editKey:key,JSON.stringify(editing?edit:newDraft))}catch{message('このブラウザでは下書きを保存できません。閉じる前にコピーしてください。',true)}
  }
  picker.onchange=()=>{
   const w=slots[picker.value];
@@ -1760,9 +2020,23 @@ const characterEditor=(()=>{
  };
  form.oninput=e=>{if(e.target!==picker)save()};
  form.onsubmit=e=>e.preventDefault();
- $('#ad-jump').onclick=()=>$('#ad-copy').scrollIntoView({block:'center'});
+ $('#ad-jump').onclick=()=>(editing?changes:$('#ad-copy')).scrollIntoView({block:editing?'start':'center'});
+ $('#ad-see-changes').onclick=()=>changes.scrollIntoView({block:'start'});
  $('#ad-reset').onclick=()=>{
+  if(editing){
+   if(!confirm('このキャラの編集下書きを破棄し、読み込んだシートの内容に戻しますか？'))return;
+   if(!current||edit.sheet!==sheetURL){
+    edit=null;
+    LS.s(editKey,'');
+    $('#ad-new').click();
+    return;
+   }
+   edit=null;
+   openCharacter(current);
+   return;
+  }
   if(!confirm('このブラウザの下書きを消去しますか？'))return;
+  newDraft={};
   form.reset();
   try{localStorage.removeItem(key)}catch{}
   preview();
@@ -1787,15 +2061,16 @@ const characterEditor=(()=>{
   };
  }
  const calculated=formulas();
- function sheetRow(c){
-  return columns.map(k=>{
-   if(Object.hasOwn(calculated,k))return calculated[k];
+ function safeCell(c,k){
    const v=(c[k]||'').replace(/[\r\n\t]+/g,' ');
    // C列はプレーンテキスト、G列は数値（0期）。入力欄に書いた数式は文字列にする。
    return /^[=+@'"]|^-.+/.test(v)?"'"+v:v;
-  }).join('\t');
  }
- $('#ad-copy').onclick=async()=>{
+ function sheetRow(c){
+  return columns.map(k=>Object.hasOwn(calculated,k)?calculated[k]:safeCell(c,k)).join('\t');
+ }
+ $('#ad-copy').onclick=()=>{if(!editing)copyValues()};
+ async function copyValues(block,start,button){
   manual.hidden=true;
   const c=values();
   for(const [k,el] of fields){
@@ -1808,8 +2083,7 @@ const characterEditor=(()=>{
     return;
    }
   }
-  const header=csvRows(MAIN.split(/\r?\n/,1)[0])[0].map(k=>k.trim());
-  if(MAIN!==CSV&&columns.some((k,i)=>header[i]!==k)){
+  if(MAIN!==CSV&&!source){
    message('読み込んだシートの列順が異なります。「データ更新」でキャラシートを取得してください。',true);
    return;
   }
@@ -1820,21 +2094,27 @@ const characterEditor=(()=>{
    return;
   }
   const warning=duplicate(c);
-  if(warning&&!confirm(warning+'\nそれでも1行コピーしますか？'))return;
-  const row=sheetRow(c);
-  const note=Object.values(c).some(v=>/[\n\r\t]/.test(v))?' 改行・タブは空白に変換しました。':'';
+  if(warning&&!confirm(warning+'\nそれでもコピーしますか？'))return;
+  const row=block?block.map(({k})=>safeCell(c,k)).join('\t'):sheetRow(c);
+  const note=(block?block.map(x=>x.value):Object.values(c)).some(v=>/[\n\r\t]/.test(v))?' 改行・タブは空白に変換しました。':'';
   try{
    await navigator.clipboard.writeText(row);
+   if(block){
+    for(const b of changes.querySelectorAll('button'))b.textContent=b.dataset.label;
+    button.textContent='コピー済み ✓';
+    message(`${start} に貼り付けてください。${note}`);
+    return;
+   }
    message(`「${c.キャラ名}」をコピーしました。空き行のA列に貼り付けてください。${note}`);
   }catch{
    manual.value=row;
    manual.hidden=false;
    manual.focus();
    manual.select();
-   message('下の1行を選択してコピーしてください。'+note,true);
+   message('下の内容を選択してコピーしてください。'+note,true);
   }
  };
- return {refresh};
+ return {refresh,openFromDetail};
 })();
 
 let worldSync;
