@@ -8,6 +8,7 @@ import {
   tryUnlock, tryAwaken, tryCraft, unlockCost, countItem, addItem, refreshPlayerChar, elemMult, MAX_LV,
 } from './game.js';
 import { ZONE_COLORS, ZONE_LABEL } from './world.js';
+import { icon, drawIcon, elements, skillIcon } from './icons.js';
 import { audio } from './audio.js';
 
 const $ = (s) => document.querySelector(s);
@@ -17,17 +18,14 @@ const imgUrl = (ch) => G.charTex.get(ch.id)?.url;
 const FONT = '"M PLUS Rounded 1c", "Hiragino Maru Gothic ProN", "Yu Gothic UI", sans-serif';
 const coarse = matchMedia('(pointer: coarse)').matches;
 const rm = () => !!G.save?.settings.reduceMotion;
-const elChip = (e) => `<span class="el" style="--c:${ELEMENTS[e]?.color || '#ccc'}">${esc(e)}</span>`;
+const elChip = (e) => `<span class="el" style="--c:${ELEMENTS[e]?.color || '#ccc'}">${icon(elements[e])}${esc(e)}</span>`;
 const NPC_INFO = {
-  chara: { icon: '👤', name: 'キャラ所', verb: 'キャラ所をひらく' },
-  craft: { icon: '⚒️', name: '工房', verb: '工房をひらく' },
-  shop: { icon: '💰', name: 'ショップ', verb: 'ショップをひらく' },
-  bank: { icon: '📦', name: '倉庫', verb: '倉庫をひらく' },
-  gate: { icon: '🌀', name: '星門', verb: '星門をひらく' },
+  chara: { name: 'キャラ所', verb: 'キャラ所をひらく' },
+  craft: { name: '工房', verb: '工房をひらく' },
+  shop: { name: 'ショップ', verb: 'ショップをひらく' },
+  bank: { name: '倉庫', verb: '倉庫をひらく' },
+  gate: { name: '星門', verb: '星門をひらく' },
 };
-const PANEL_ICON = { chara: '👤', charaView: '👤', craft: '⚒️', shop: '💰', bank: '📦', bag: '🎒', gate: '🌀', map: '🗺️', settings: '⚙️' };
-const ACT_ICON = { blind: '🌑', shot: '🎯', barrage: '✨', leap: '💨', beam: '⚡', cone: '🌀', circle: '💥', field: '🪄', grant: '🎁', melee: '⚔️' };
-
 // ---------------------------------------------------------------------
 //  ステータスのレーダー（六角形）
 // ---------------------------------------------------------------------
@@ -121,9 +119,11 @@ export function createUI(api) {
     clearTimeout(logQuietT);
     logQuietT = setTimeout(() => $('#logwrap').classList.add('quiet'), 9000);
   }
-  ui.log = (text, color = '#fff') => {
+  ui.log = (text, color = '#fff', key) => {
     const el = document.createElement('div');
-    el.className = 'logline'; el.style.color = color; el.textContent = text;
+    el.className = 'logline'; el.style.color = color;
+    if (key) el.innerHTML = icon(key) + ' ';
+    el.append(document.createTextNode(text));
     pushLog(el);
   };
   const bubbles = new Map();
@@ -163,7 +163,7 @@ export function createUI(api) {
     const t = document.createElement('div');
     t.className = 'toast ' + type;
     t.dataset.text = text;
-    t.innerHTML = `<span class="ti">${type === 'warn' ? '⚠️' : type === 'danger' ? '🚨' : type === 'good' ? '✨' : '💬'}</span><span>${esc(text)}</span><span class="tn"></span>`;
+    t.innerHTML = `<span class="ti">${icon(type === 'warn' || type === 'danger' ? 'warning' : type === 'good' ? 'spark' : 'chat')}</span><span>${esc(text)}</span><span class="tn"></span>`;
     toastBox.appendChild(t);
     while (toastBox.children.length > 3) toastBox.firstChild.remove();
     t._t = setTimeout(() => dropToast(t), type === 'danger' ? 4200 : type === 'warn' ? 2800 : 2200);
@@ -231,7 +231,7 @@ export function createUI(api) {
     const d = $('#death');
     d.querySelector('.lost').textContent = lost || '';
     d.querySelector('.lost').style.display = lost ? '' : 'none';
-    d.querySelector('.tip').textContent = '💡 ' + TIPS[Math.floor(Math.random() * TIPS.length)];
+    d.querySelector('.tip').innerHTML = icon('help') + ' ' + esc(TIPS[Math.floor(Math.random() * TIPS.length)]);
     document.body.classList.add('dead');
     d.classList.add('show');
     const b = d.querySelector('button');
@@ -273,8 +273,8 @@ export function createUI(api) {
       ui.banner(d.name, d.zone === 'safe' ? `${d.country}・安全な町` : `${ZONE_LABEL[d.zone]}・Lv${d.lv[0]}-${d.lv[1]}`, zc);
       if (d.theme === 'moon') ui.log('東の橋は宵星の花畑へ。北の星門では他国の町に移動できます。', '#ffe3ac');
       if (d.theme === 'lantern') ui.log('北西の灯籠の先に真宵の舞踏宮があります。東の橋の先は赤ゾーンです。', '#ffe3ac');
-      if (d.zone === 'red') ui.log('⚠ 赤ゾーン：ここで倒れるとバッグの素材を半分落とします（倉庫の素材は安全）', '#ff8a9c');
-      if (d.dungeon) ui.log('🕳 ダンジョン：奥にボスがいます。足もとの赤い予告に気をつけて', '#c9b6ff');
+      if (d.zone === 'red') ui.log('赤ゾーン：ここで倒れるとバッグの素材を半分落とします（倉庫の素材は安全）', '#ff8a9c', 'warning');
+      if (d.dungeon) ui.log('ダンジョン：奥にボスがいます。足もとの赤い予告に気をつけて', '#c9b6ff', 'dungeon');
     }
     if (d.zone !== 'safe') ui.tut('warp');
     buildMinimapBase(w);
@@ -316,17 +316,11 @@ export function createUI(api) {
     for (const s of slots) {
       const b = document.createElement('button');
       b.className = 'skill'; b.dataset.slot = s.id;
-      let name = '', icon = '';
-      if (s.id === 'basic') { name = '攻撃'; icon = p.kit.basic.kind === 'shot' ? '🎯' : '⚔️'; }
-      else if (s.id === 'potion') { name = '回復薬'; icon = '🧪'; }
-      else {
-        const sk = p.kit[s.id];
-        name = sk ? sk.name : '—';
-        icon = sk ? (sk.item ? KIT_ITEMS[sk.item]?.icon : ACT_ICON[sk.acts?.[0]?.kind]) || '✦' : '·';
-        if (!sk) b.classList.add('none');
-      }
       const sk = p.kit[s.id];
-      b.innerHTML = `<span class="ic">${icon}</span><span class="k">${s.key()}</span><span class="cd"></span><span class="cdt"></span><span class="cnt"></span>${sk?.en ? `<span class="en">${sk.en}</span>` : ''}<span class="n">${esc(name)}</span>`;
+      const name = s.id === 'basic' ? '攻撃' : s.id === 'potion' ? '回復薬' : sk?.name || '—';
+      if (!sk && s.id !== 'potion') b.classList.add('none');
+      const key = skillIcon(p.ch, p.kit, s.id);
+      b.innerHTML = `<span class="ic">${icon(key)}</span><span class="k">${s.key()}</span><span class="cd"></span><span class="cdt"></span><span class="cnt"></span>${sk?.en ? `<span class="en">${sk.en}</span>` : ''}<span class="n">${esc(name)}</span>`;
       b.setAttribute('aria-label', `${name}（${s.key()}）`);
       b.onpointerdown = (ev) => {
         ev.stopPropagation(); ev.preventDefault();
@@ -342,7 +336,7 @@ export function createUI(api) {
     }
     const ps = p.kit.passive;
     const pe = $('#passive');
-    pe.innerHTML = ps ? `<span class="pl">パッシブ</span><b>${esc(ps.name)}</b>` : '';
+    pe.innerHTML = ps ? `<span class="pl">パッシブ</span>${icon(skillIcon(p.ch, p.kit, 'passive'))}<b>${esc(ps.name)}</b>` : '';
     pe.onpointerenter = () => ps && showTip(pe, { t: 'パッシブ「' + ps.name + '」', d: (p.ch.text?.passive || '').replace(/^「.+?」/, '') });
     pe.onpointerleave = hideTip;
   };
@@ -453,14 +447,16 @@ export function createUI(api) {
     const sec = (t) => (t > 0 && t < 99 ? `<i>${Math.ceil(t)}</i>` : '');
     const depth = p.buffs.depth;
     if (depth) bf.push(`<span class="buff depth" title="真宵の深度 · 次の段階低下まで">攻撃×${(1 + depth.stacks / 10).toFixed(1)} <i>${Math.ceil(depth.t)}秒</i></span>`);
-    if (p.buffs.speed?.t > 0 && p.buffs.speed.mul > 1) bf.push(`<span class="buff good" title="移動速度アップ">💨×${p.buffs.speed.mul}</span>`);
-    if (p.buffs.revive) bf.push(`<span class="buff gold" title="倒れても一度だけ立ち上がる">✨復活${Math.round(p.buffs.revive.p * 100)}%</span>`);
-    if (p.buffs.slow?.t > 0) bf.push(`<span class="buff bad" title="移動が遅くなる">🐌スロー${sec(p.buffs.slow.t)}</span>`);
-    if (p.buffs.stun?.t > 0) bf.push(`<span class="buff bad" title="動けない">💫スタン${sec(p.buffs.stun.t)}</span>`);
-    if (p.buffs.root?.t > 0) bf.push(`<span class="buff" title="その場から動けない">⛓硬直${sec(p.buffs.root.t)}</span>`);
+    if (p.buffs.speed?.t > 0 && p.buffs.speed.mul > 1) bf.push(`<span class="buff good" title="移動速度アップ">${icon('wing')}×${p.buffs.speed.mul}</span>`);
+    if (p.buffs.revive) bf.push(`<span class="buff gold" title="倒れても一度だけ立ち上がる">${icon('spark')}復活${Math.round(p.buffs.revive.p * 100)}%</span>`);
+    if (p.buffs.slow?.t > 0) bf.push(`<span class="buff bad" title="移動が遅くなる">${icon('snow')}スロー${sec(p.buffs.slow.t)}</span>`);
+    if (p.buffs.stun?.t > 0) bf.push(`<span class="buff bad" title="動けない">${icon('stun')}スタン${sec(p.buffs.stun.t)}</span>`);
+    if (p.buffs.root?.t > 0) bf.push(`<span class="buff" title="その場から動けない">${icon('lock')}硬直${sec(p.buffs.root.t)}</span>`);
     const html = bf.join('');
     const be = $('#buffs'); if (be._h !== html) { be._h = html; be.innerHTML = html; }
-    $('#players').textContent = G.net.mode === 'solo' ? '' : `👥 ${G.net.count}人`;
+    const players = $('#players');
+    const count = G.net.mode === 'solo' ? '' : `${G.net.count}人`;
+    if (players.textContent !== count) players.innerHTML = count ? icon('chara') + esc(count) : '';
     updateTarget();
     updateBoss();
   }
@@ -525,7 +521,7 @@ export function createUI(api) {
     const el = $('#prompt');
     if (!key) { el.classList.remove('show'); return; }
     const info = NPC_INFO[it.kind] || NPC_INFO.gate;
-    el.querySelector('.pi').textContent = info.icon;
+    el.querySelector('.pi').innerHTML = icon(it.kind);
     el.querySelector('.pt').textContent = info.verb;
     el.classList.add('show');
   };
@@ -554,7 +550,7 @@ export function createUI(api) {
     camUp.setFromMatrixColumn(G.camera.matrixWorld, 1);
     return toScreen(x + camUp.x * h, y + camUp.y * h, z + camUp.z * h);
   }
-  ui.fly = (x, y, z, icon, dest = 'bag') => {
+  ui.fly = (x, y, z, key, dest = 'bag') => {
     const target = dest === 'silver' ? $('#silver-box') : $('#menu [data-p="bag"]');
     if (!target || !G.camera) return;
     const done = () => pulse(target, 'bump', 420);
@@ -563,7 +559,7 @@ export function createUI(api) {
     const r = target.getBoundingClientRect();
     const tx = r.left + r.width / 2, ty = r.top + r.height / 2;
     const el = document.createElement('div');
-    el.className = 'flyer'; el.textContent = icon;
+    el.className = 'flyer'; el.innerHTML = icon(key);
     $('#flyers').appendChild(el);
     const mx = (s[0] + tx) / 2 + (Math.random() - 0.5) * 120, my = Math.min(s[1], ty) - 80 - Math.random() * 60;
     const anim = el.animate([
@@ -707,16 +703,17 @@ export function createUI(api) {
     octx.strokeText(text, x, y);
     octx.fillStyle = color; octx.fillText(text, x, y);
   }
-  function pill(text, x, y, color, sub) {
+  function pill(key, text, x, y, color, sub) {
     octx.font = `800 12.5px ${FONT}`;
-    const tw = octx.measureText(text).width;
+    const tw = octx.measureText(text).width + 22;
     let sw = 0;
     if (sub) { octx.font = `700 11px ${FONT}`; sw = octx.measureText(sub).width; }
     const w = Math.max(tw, sw) + 22, h = sub ? 38 : 24;
     octx.fillStyle = 'rgba(255,255,255,.94)'; rr(x - w / 2, y - h, w, h, 12); octx.fill();
     octx.strokeStyle = color; octx.lineWidth = 2; octx.stroke();
     octx.textAlign = 'center'; octx.textBaseline = 'middle';
-    octx.font = `800 12.5px ${FONT}`; octx.fillStyle = '#3d3566'; octx.fillText(text, x, y - h + 12.5);
+    octx.font = `800 12.5px ${FONT}`; octx.fillStyle = '#3d3566'; octx.fillText(text, x + 11, y - h + 12.5);
+    drawIcon(octx, key, x - tw / 2 + 9, y - h + 12, 19);
     if (sub) { octx.font = `700 11px ${FONT}`; octx.fillStyle = '#7a6fae'; octx.fillText(sub, x, y - 12); }
     octx.beginPath(); octx.moveTo(x - 5, y); octx.lineTo(x + 5, y); octx.lineTo(x, y + 6); octx.closePath();
     octx.fillStyle = color; octx.fill();
@@ -828,11 +825,11 @@ export function createUI(api) {
       if (s) {
         if (h.kind === 'node') {
           const lvOk = p.cs.lv >= o.def.lv;
-          pill(`${ITEMS[o.def.item]?.icon || ''} ${o.def.name}`, s[0], s[1], lvOk ? '#7cf0a8' : '#ff8fa3',
+          pill(ITEMS[o.def.item]?.icon, o.def.name, s[0], s[1], lvOk ? '#7cf0a8' : '#ff8fa3',
             !lvOk ? `Lv${o.def.lv} から採取できます` : o.charges > 0 ? `あと${o.charges}回 ・ ${coarse ? 'タップ' : 'クリック'}で採取` : '採りつくした（しばらくすると戻る）');
         } else {
           const info = NPC_INFO[o.kind] || NPC_INFO.gate;
-          pill(`${info.icon} ${info.name}`, s[0], s[1], '#ffd36e', `${coarse ? 'タップ' : 'クリック'}でひらく`);
+          pill(o.kind, info.name, s[0], s[1], '#ffd36e', `${coarse ? 'タップ' : 'クリック'}でひらく`);
         }
       }
     }
@@ -873,7 +870,8 @@ export function createUI(api) {
       const a = k > 0.65 ? Math.max(0, (1 - k) / 0.35) : 1;
       octx.globalAlpha = a;
       if (f.kind === 'crit' || f.kind === 'level') { octx.shadowColor = f.kind === 'crit' ? 'rgba(255,170,60,.9)' : 'rgba(255,220,120,.9)'; octx.shadowBlur = 14; }
-      outlined(f.text, s[0] + ox, s[1] + oy, col, size * sc, 900);
+      if (f.icon) drawIcon(octx, f.icon, s[0] + ox - (f.text ? size : 0), s[1] + oy, size * sc * 1.6);
+      if (f.text) outlined(f.text, s[0] + ox + (f.icon ? size * 0.6 : 0), s[1] + oy, col, size * sc, 900);
       octx.shadowBlur = 0;
     }
     octx.globalAlpha = 1;
@@ -920,10 +918,10 @@ export function createUI(api) {
     g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '11px sans-serif';
     for (const n of w.npcs) {
       g.fillStyle = 'rgba(255,255,255,.9)'; g.beginPath(); g.arc(n.x * sc, n.z * sc, 7, 0, Math.PI * 2); g.fill();
-      g.fillText(NPC_INFO[n.kind]?.icon || '•', n.x * sc, n.z * sc + 0.5);
+      drawIcon(g, n.kind, n.x * sc, n.z * sc, 17);
     }
-    if (w.gate) g.fillText('🌀', w.gate.x * sc, w.gate.z * sc);
-    for (const po of w.portals) g.fillText(po.kind === 'dungeon' ? '🕳' : '🌀', po.x * sc, po.z * sc);
+    if (w.gate) drawIcon(g, 'gate', w.gate.x * sc, w.gate.z * sc, 17);
+    for (const po of w.portals) drawIcon(g, po.kind === 'dungeon' ? 'dungeon' : 'gate', po.x * sc, po.z * sc, 18);
     mmBase.sc = sc;
     mm.style.setProperty('--zc', ZONE_COLORS[w.def.zone]);
   }
@@ -943,7 +941,7 @@ export function createUI(api) {
       if (e.dead) continue;
       g.fillStyle = e.boss ? '#ff2d55' : e === p.target ? '#ff2d55' : '#ff6b81';
       g.beginPath(); g.arc(e.x * sc, e.z * sc, e.boss ? 4.5 : e === p.target ? 3 : 2.1, 0, Math.PI * 2); g.fill();
-      if (e.boss) { g.strokeStyle = '#fff'; g.lineWidth = 1.2; g.stroke(); }
+      if (e.boss) drawIcon(g, 'crown', e.x * sc, e.z * sc, 16);
     }
     for (const r of G.remotes.values()) {
       g.fillStyle = '#2fbf6a'; g.strokeStyle = '#fff'; g.lineWidth = 1.2;
@@ -976,7 +974,7 @@ export function createUI(api) {
   function show(title, html, kind, keep) {
     const fresh = openKind !== kind || !ui.isPanelOpen();
     openKind = kind;
-    $('#panel-title').innerHTML = `<span class="pic">${PANEL_ICON[kind] || ''}</span>${esc(title)}`;
+    $('#panel-title').innerHTML = `<span class="pic">${icon(kind === 'charaView' ? 'chara' : kind)}</span>${esc(title)}`;
     pbody.innerHTML = html;
     panel.dataset.kind = kind;
     panel.classList.add('show');
@@ -987,7 +985,7 @@ export function createUI(api) {
   const inTown = () => G.world?.def.zone === 'safe';
   const costHtml = (cost) => Object.entries(cost).map(([k, v]) => {
     const have = countItem(k, inTown());
-    return `<span class="cost ${have >= v ? 'ok' : 'ng'}" title="${esc(ITEMS[k].name)}">${ITEMS[k].icon}${esc(ITEMS[k].name)} <b>${have}/${v}</b></span>`;
+    return `<span class="cost ${have >= v ? 'ok' : 'ng'}" title="${esc(ITEMS[k].name)}">${icon(ITEMS[k].icon)}${esc(ITEMS[k].name)} <b>${have}/${v}</b></span>`;
   }).join(' ');
   const canPay = (cost) => Object.entries(cost).every(([k, v]) => countItem(k, inTown()) >= v);
   const rerender = () => { if (openKind) ui.openPanel(openKind, true); };
@@ -1002,31 +1000,31 @@ export function createUI(api) {
     else if (kind === 'charaView') show('キャラ', charaHtml(false), kind, keepScroll);
     else if (kind === 'craft') {
       show('工房', `<p class="hint">町では倉庫の素材も使えます。</p>` + RECIPES.map((r, i) => `
-        <div class="row"><div class="big">${ITEMS[r.out].icon}</div><div class="grow"><b>${esc(ITEMS[r.out].name)} ×${r.n}</b><br>${costHtml(r.cost)}</div>
+        <div class="row"><div class="big">${icon(ITEMS[r.out].icon)}</div><div class="grow"><b>${esc(ITEMS[r.out].name)} ×${r.n}</b><br>${costHtml(r.cost)}</div>
         <button class="btn" data-craft="${i}" ${canPay(r.cost) ? '' : 'disabled'}>つくる</button></div>`).join(''), kind, keepScroll);
     } else if (kind === 'shop') {
       const bonus = G.player.st.sellBonus;
       const sellable = Object.entries(s.bag).filter(([k, v]) => v > 0 && !k.startsWith('potion') && k !== 'bond');
-      show('ショップ', `<div class="wallet">🪙 <b>${s.silver.toLocaleString()}</b> シルバー</div><p class="hint">コミュ力で売値が <b>+${Math.round(bonus * 100)}%</b>（${esc(G.player.ch.short)}）</p>
-        <h4>買う</h4>` + SHOP.map((it, i) => `<div class="row"><div class="big">${ITEMS[it.item].icon}</div><div class="grow"><b>${esc(ITEMS[it.item].name)}</b><br><small>🪙${it.price}</small></div><button class="btn" data-buy="${i}" ${s.silver >= it.price ? '' : 'disabled'}>買う</button></div>`).join('') +
-        `<h4>バッグの素材を売る</h4>` + (sellable.length ? sellable.map(([k, v]) => `<div class="row"><div class="big">${ITEMS[k].icon}</div><div class="grow"><b>${esc(ITEMS[k].name)}</b> ×${v}<br><small>1個 🪙${Math.round(ITEMS[k].price * (1 + bonus))}</small></div><button class="btn ghost" data-sell1="${k}">1個</button><button class="btn" data-sell="${k}">全部</button></div>`).join('') : '<p class="empty">売れる素材がありません</p>'), kind, keepScroll);
+      show('ショップ', `<div class="wallet">${icon('silver')} <b>${s.silver.toLocaleString()}</b> シルバー</div><p class="hint">コミュ力で売値が <b>+${Math.round(bonus * 100)}%</b>（${esc(G.player.ch.short)}）</p>
+        <h4>買う</h4>` + SHOP.map((it, i) => `<div class="row"><div class="big">${icon(ITEMS[it.item].icon)}</div><div class="grow"><b>${esc(ITEMS[it.item].name)}</b><br><small>${icon('silver')}${it.price}</small></div><button class="btn" data-buy="${i}" ${s.silver >= it.price ? '' : 'disabled'}>買う</button></div>`).join('') +
+        `<h4>バッグの素材を売る</h4>` + (sellable.length ? sellable.map(([k, v]) => `<div class="row"><div class="big">${icon(ITEMS[k].icon)}</div><div class="grow"><b>${esc(ITEMS[k].name)}</b> ×${v}<br><small>1個 ${icon('silver')}${Math.round(ITEMS[k].price * (1 + bonus))}</small></div><button class="btn ghost" data-sell1="${k}">1個</button><button class="btn" data-sell="${k}">全部</button></div>`).join('') : '<p class="empty">売れる素材がありません</p>'), kind, keepScroll);
     } else if (kind === 'bank') {
       const items = [...new Set([...Object.keys(s.bag), ...Object.keys(s.bank)])].filter((k) => !k.startsWith('potion') && ITEMS[k]);
       show('倉庫', `<p class="hint">倉庫の素材は倒れても落としません。工房・キャラ所では倉庫の中身も使えます。</p>
         <div class="row center"><button class="btn" data-dep="all">ぜんぶあずける</button><button class="btn ghost" data-wd="all">ぜんぶひきだす</button></div>` +
-        (items.length ? items.map((k) => `<div class="row"><div class="big">${ITEMS[k].icon}</div><div class="grow"><b>${esc(ITEMS[k].name)}</b><br><small>バッグ ${s.bag[k] || 0}　倉庫 ${s.bank[k] || 0}</small></div><button class="btn" data-dep="${k}" ${s.bag[k] ? '' : 'disabled'}>→倉庫</button><button class="btn ghost" data-wd="${k}" ${s.bank[k] ? '' : 'disabled'}>←バッグ</button></div>`).join('') : '<p class="empty">まだ素材がありません</p>'), kind, keepScroll);
+        (items.length ? items.map((k) => `<div class="row"><div class="big">${icon(ITEMS[k].icon)}</div><div class="grow"><b>${esc(ITEMS[k].name)}</b><br><small>バッグ ${s.bag[k] || 0}　倉庫 ${s.bank[k] || 0}</small></div><button class="btn" data-dep="${k}" ${s.bag[k] ? '' : 'disabled'}>→倉庫</button><button class="btn ghost" data-wd="${k}" ${s.bank[k] ? '' : 'disabled'}>←バッグ</button></div>`).join('') : '<p class="empty">まだ素材がありません</p>'), kind, keepScroll);
     } else if (kind === 'bag') {
       const kitItems = Object.entries(G.player.cs.kit).filter(([, v]) => v > 0);
       const bank = Object.entries(s.bank).filter(([k, v]) => v > 0 && ITEMS[k]);
-      show('バッグ', `<div class="wallet">🪙 <b>${s.silver.toLocaleString()}</b> シルバー</div>` +
-        (Object.keys(s.bag).length ? `<div class="grid">${Object.entries(s.bag).filter(([k]) => ITEMS[k]).map(([k, v]) => `<div class="cell" title="${esc(ITEMS[k].name)}（1個 ${ITEMS[k].price}シルバー）"><span>${ITEMS[k].icon}</span><b>${v}</b><small>${esc(ITEMS[k].name)}</small></div>`).join('')}</div>` : '<p class="empty">からっぽ — 光る素材を採取したり敵をたおすと手に入ります</p>') +
-        (kitItems.length ? `<h4>専用武器</h4>${kitItems.map(([k, v]) => `<div class="row"><div class="big">${KIT_ITEMS[k]?.icon}</div><div class="grow"><b>${esc(KIT_ITEMS[k]?.name)}</b> ×${v}</div></div>`).join('')}` : '') +
-        `<h4>倉庫に入っている分</h4>${bank.length ? `<div class="chips">${bank.map(([k, v]) => `<span class="chip">${ITEMS[k].icon} ${v}</span>`).join('')}</div>` : '<p class="empty">なし</p>'}`, kind, keepScroll);
+      show('バッグ', `<div class="wallet">${icon('silver')} <b>${s.silver.toLocaleString()}</b> シルバー</div>` +
+        (Object.keys(s.bag).length ? `<div class="grid">${Object.entries(s.bag).filter(([k]) => ITEMS[k]).map(([k, v]) => `<div class="cell" title="${esc(ITEMS[k].name)}（1個 ${ITEMS[k].price}シルバー）"><span>${icon(ITEMS[k].icon)}</span><b>${v}</b><small>${esc(ITEMS[k].name)}</small></div>`).join('')}</div>` : '<p class="empty">からっぽ — 光る素材を採取したり敵をたおすと手に入ります</p>') +
+        (kitItems.length ? `<h4>専用武器</h4>${kitItems.map(([k, v]) => `<div class="row"><div class="big">${icon(KIT_ITEMS[k]?.icon)}</div><div class="grow"><b>${esc(KIT_ITEMS[k]?.name)}</b> ×${v}</div></div>`).join('')}` : '') +
+        `<h4>倉庫に入っている分</h4>${bank.length ? `<div class="chips">${bank.map(([k, v]) => `<span class="chip">${icon(ITEMS[k].icon)} ${v}</span>`).join('')}</div>` : '<p class="empty">なし</p>'}`, kind, keepScroll);
     } else if (kind === 'gate') {
       const here = G.world.def.country;
       show('星門', `<p class="hint">ほかの国の町へひとっ飛び。</p>` + Object.entries(TOWNS).map(([country, mapId]) => {
         const m = MAPS[mapId];
-        return `<div class="row ${country === here ? 'dim' : ''}"><div class="big">🌀</div><div class="grow"><b>${esc(m.name)}</b><br><small>${esc(m.galaxy)} › ${esc(m.system)} › ${esc(m.planet)} › ${esc(country)}</small></div>${country === here ? '<span class="badge">いまここ</span>' : `<button class="btn" data-gate="${mapId}">わたる</button>`}</div>`;
+        return `<div class="row ${country === here ? 'dim' : ''}"><div class="big">${icon('gate')}</div><div class="grow"><b>${esc(m.name)}</b><br><small>${esc(m.galaxy)} › ${esc(m.system)} › ${esc(m.planet)} › ${esc(country)}</small></div>${country === here ? '<span class="badge">いまここ</span>' : `<button class="btn" data-gate="${mapId}">わたる</button>`}</div>`;
       }).join(''), kind, keepScroll);
     } else if (kind === 'map') show('ワールドマップ', mapHtml(), kind, keepScroll);
     else if (kind === 'settings') show('せってい', settingsHtml(), kind, keepScroll);
@@ -1073,18 +1071,18 @@ export function createUI(api) {
         const aw = AWAKEN[cs.stars];
         const ecol = ELEMENTS[ch.elements?.[0]]?.color || '#6aa8ff';
         const stats = Object.entries(ch.stats).map(([k, v]) => `<div class="stat"><span>${STAT_LABELS[k]}</span><b>${v}</b></div>`).join('');
-        const skills = [['Q', ch.text?.active], ['W', ch.text?.weapon], ['E', ch.text?.special], ['P', ch.text?.passive]].filter(([, t]) => t).map(([k, t]) => `<div class="sk"><span class="kk">${k}</span><span>${esc(t)}</span></div>`).join('');
+        const skills = [['Q', ch.text?.active], ['W', ch.text?.weapon], ['E', ch.text?.special], ['P', ch.text?.passive]].filter(([, t]) => t).map(([k, t]) => `<div class="sk"><span class="kk">${k}</span>${icon(skillIcon(ch, kit, k === 'P' ? 'passive' : k.toLowerCase()))}<span>${esc(t)}</span></div>`).join('');
         let btn = '';
         if (atStation) {
-          if (!cs.owned) btn = `<div class="unlock">解放：🪙${uc.silver.toLocaleString()}${uc.bond ? ` ＋ 🔮絆の結晶×${uc.bond}（持っている:${countItem('bond', true)}）` : ''}<br><button class="btn" data-unlock="${ch.id}">解放する</button></div>`;
+          if (!cs.owned) btn = `<div class="unlock">解放：${icon('silver')}${uc.silver.toLocaleString()}${uc.bond ? ` ＋ ${icon('bond')}絆の結晶×${uc.bond}（持っている:${countItem('bond', true)}）` : ''}<br><button class="btn" data-unlock="${ch.id}">解放する</button></div>`;
           else {
             btn = cur ? '<span class="badge">使用中</span>' : `<button class="btn" data-use="${ch.id}">このキャラにする</button>`;
-            if (aw) btn += `<div class="unlock">覚醒★${cs.stars + 1}：🪙${aw.silver.toLocaleString()} ${costHtml(aw.cost)}<br><button class="btn" data-awaken="${ch.id}" ${s.silver >= aw.silver && canPay(aw.cost) ? '' : 'disabled'}>覚醒する</button></div>`;
+            if (aw) btn += `<div class="unlock">覚醒★${cs.stars + 1}：${icon('silver')}${aw.silver.toLocaleString()} ${costHtml(aw.cost)}<br><button class="btn" data-awaken="${ch.id}" ${s.silver >= aw.silver && canPay(aw.cost) ? '' : 'disabled'}>覚醒する</button></div>`;
             else btn += '<div class="unlock">覚醒MAX ★★★★★</div>';
           }
         } else if (cur) btn = '<span class="badge">使用中</span>';
         return `<div class="card ${cs.owned ? '' : 'locked'} ${cur ? 'cur' : ''}" style="--ec:${ecol}">
-          <div class="cimg"><img src="${esc(imgUrl(ch) || '')}" alt="${esc(ch.name)}"><span class="rank r${esc(ch.rank)}">${esc(ch.rank)}</span>${cs.owned ? `<span class="clv">Lv${cs.lv}${cs.stars ? ' ' + '★'.repeat(cs.stars) : ''}</span>` : '<span class="clv lock">🔒 未解放</span>'}</div>
+          <div class="cimg"><img src="${esc(imgUrl(ch) || '')}" alt="${esc(ch.name)}"><span class="rank r${esc(ch.rank)}">${esc(ch.rank)}</span>${cs.owned ? `<span class="clv">Lv${cs.lv}${cs.stars ? ' ' + '★'.repeat(cs.stars) : ''}</span>` : `<span class="clv lock">${icon('lock')} 未解放</span>`}</div>
           <div class="cinfo">
             <div class="cname">${esc(ch.name)} <small>${esc(ch.kana || '')}</small></div>
             <div class="cmeta">${(ch.elements || []).map(elChip).join('')} <span>コスト${ch.cost}</span> <span>${esc(ch.planet)}・${esc(ch.country)}</span></div>
@@ -1107,13 +1105,13 @@ export function createUI(api) {
     }
     let html = `<div class="legend">${['safe', 'blue', 'yellow', 'red'].map((z) => `<span><i style="background:${ZONE_COLORS[z]}"></i>${z === 'safe' ? '町' : ZONE_LABEL[z].replace('（危険）', '')}</span>`).join('')}<span><i class="dash"></i>ダンジョン</span></div><div class="tree">`;
     for (const [gal, sys] of Object.entries(tree)) {
-      html += `<div class="t1">🌌 ${esc(gal)}</div>`;
+      html += `<div class="t1">${icon('galaxy')} ${esc(gal)}</div>`;
       for (const [sy, pl] of Object.entries(sys)) {
-        html += `<div class="t2">✨ ${esc(sy)}</div>`;
+        html += `<div class="t2">${icon('spark')} ${esc(sy)}</div>`;
         for (const [pn, cn] of Object.entries(pl)) {
-          html += `<div class="t3">🪐 ${esc(pn)}</div>`;
+          html += `<div class="t3">${icon('planet')} ${esc(pn)}</div>`;
           for (const [cname, maps] of Object.entries(cn)) {
-            html += `<div class="t4">🏰 ${esc(cname)}</div>`;
+            html += `<div class="t4">${icon('castle')} ${esc(cname)}</div>`;
             html += countryGraph(maps, here);
           }
         }
@@ -1171,7 +1169,7 @@ export function createUI(api) {
     } else if (d.craft) {
       const r = RECIPES[Number(d.craft)];
       err = tryCraft(r);
-      if (!err) { ui.toast(`${ITEMS[r.out].icon} ${ITEMS[r.out].name}×${r.n} をつくった`, 'good'); snd = 'unlock'; }
+      if (!err) { ui.toast(`${ITEMS[r.out].name}×${r.n} をつくった`, 'good'); snd = 'unlock'; }
     } else if (d.buy) {
       const it = SHOP[Number(d.buy)];
       if (s.silver < it.price) err = 'シルバーが足りません';
@@ -1179,7 +1177,7 @@ export function createUI(api) {
     } else if (d.sell || d.sell1) {
       const k = d.sell || d.sell1; const n = d.sell ? s.bag[k] : 1;
       const v = Math.round(ITEMS[k].price * (1 + G.player.st.sellBonus)) * n;
-      addItem(k, -n); s.silver += v; ui.toast(`🪙${v} で売った`); snd = 'coin';
+      addItem(k, -n); s.silver += v; ui.toast(`${v}シルバーで売った`, 'good'); snd = 'coin';
     } else if (d.dep) {
       const keys = d.dep === 'all' ? Object.keys(s.bag).filter((k) => !k.startsWith('potion')) : [d.dep];
       for (const k of keys) { const n = s.bag[k] || 0; if (n) { addItem(k, -n, 'bag'); addItem(k, n, 'bank'); } }

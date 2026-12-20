@@ -3,7 +3,7 @@ import * as THREE from '../lib/three.module.min.js';
 import { MAPS, THEMES, NODES, ENEMIES } from './data.js';
 import {
   mulberry32, makeNoise, smooth, clamp, signTexture, glowTexture, cloudTexture, seaTexture, canvasTexture,
-  starTexture, emojiTexture,
+  starTexture,
 } from './util.js';
 
 const DIRS = { e: 0, s: Math.PI / 2, w: Math.PI, n: -Math.PI / 2 };
@@ -743,7 +743,6 @@ export function buildWorld(mapId, quality = 1, opts = {}) {
   // ---- 施設（NPC） ----
   const NPC_LABEL = { chara: ['キャラ所', 'キャラ切替・解放・覚醒'], craft: ['工房', '回復薬づくり'], shop: ['ショップ', '売る・買う'], bank: ['倉庫', '素材をあずける'] };
   const NPC_COLOR = { chara: '#ff9cc8', craft: '#f0b429', shop: '#5fd38a', bank: '#6aa8ff' };
-  const NPC_ICON = { chara: '👤', craft: '⚒️', shop: '💰', bank: '📦' };
   const npcs = (def.npcs || []).map((n) => {
     const g = new THREE.Group();
     const y = heightAt(n.x, n.z);
@@ -757,13 +756,8 @@ export function buildWorld(mapId, quality = 1, opts = {}) {
     }
     const awn = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(0.01, 2.6, 1.0, 4, 1), toon(NPC_COLOR[n.kind])));
     awn.position.set(0, 3.1, -0.2); awn.rotation.y = Math.PI / 4; awn.scale.set(1, 1, 0.6); g.add(awn);
-    const sign = new THREE.Sprite(new THREE.SpriteMaterial({ map: signTexture(NPC_LABEL[n.kind][0], NPC_LABEL[n.kind][1], NPC_COLOR[n.kind]), depthWrite: false }));
-    sign.position.set(0, 4.6, 0); sign.scale.set(4.2, 1.64, 1); g.add(sign);
-    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: new THREE.Color(NPC_COLOR[n.kind]).multiplyScalar(1.4), transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending }));
-    glow.position.set(0, 1.9, 0.4); glow.scale.setScalar(2.2); g.add(glow);
-    const icon = new THREE.Sprite(new THREE.SpriteMaterial({ map: emojiTexture(NPC_ICON[n.kind]), transparent: true, depthWrite: false }));
-    icon.position.set(0, 1.9, 0.4); icon.scale.setScalar(1.15); g.add(icon);
-    anims.push((t) => { const y = 1.95 + Math.sin(t * 2 + n.x) * 0.18; glow.position.y = y; icon.position.y = y; icon.material.rotation = Math.sin(t * 1.4 + n.z) * 0.12; });
+    const sign = new THREE.Sprite(new THREE.SpriteMaterial({ map: signTexture(NPC_LABEL[n.kind][0], NPC_LABEL[n.kind][1], NPC_COLOR[n.kind], n.kind), depthWrite: false }));
+    sign.position.set(0, 4.9, 0); sign.scale.set(5.4, 1.69, 1); g.add(sign);
     group.add(g);
     addObstacle(n.x, n.z - 0.2, 1.6);
     return { kind: n.kind, x: n.x, z: n.z + 1.8, r: 4.5, label: NPC_LABEL[n.kind][0] };
@@ -789,8 +783,8 @@ export function buildWorld(mapId, quality = 1, opts = {}) {
     }), transparent: true, opacity: 0.85, side: THREE.DoubleSide }));
     swirl.position.y = 3.8; g.add(swirl);
     anims.push((t) => { swirl.rotation.z = -t * 0.8; ring.rotation.z = t * 0.2; });
-    const sign = new THREE.Sprite(new THREE.SpriteMaterial({ map: signTexture('星門', 'ほかの国へ', '#c9b6ff'), depthWrite: false }));
-    sign.position.set(0, 8.2, 0); sign.scale.set(4.2, 1.64, 1); g.add(sign);
+    const sign = new THREE.Sprite(new THREE.SpriteMaterial({ map: signTexture('星門', 'ほかの国へ', '#c9b6ff', 'gate'), depthWrite: false }));
+    sign.position.set(0, 8.2, 0); sign.scale.set(5.4, 1.69, 1); g.add(sign);
     group.add(g);
     addObstacle(x - 3, z, 0.7); addObstacle(x + 3, z, 0.7);
     gate = { x, z: z + 2.5, r: 5 };
@@ -820,8 +814,8 @@ export function buildWorld(mapId, quality = 1, opts = {}) {
     anims.push((t) => { glow.material.opacity = 0.5 + 0.2 * Math.sin(t * 3 + p.x); });
     orbitSparks(g, 0, isDun ? 0.6 : 2.6, isDun ? 2.6 : 2.4, isDun ? '#c9b6ff' : '#dff3ff', 12, anims, isDun ? 'rise' : 'gate');
     const tgt = MAPS[p.to];
-    const sign = new THREE.Sprite(new THREE.SpriteMaterial({ map: signTexture(p.label || tgt?.name || p.to, tgt && tgt.zone !== 'safe' ? `Lv${tgt.lv[0]}-${tgt.lv[1]}` : '', isDun ? '#9a7cff' : '#6aa8ff'), depthWrite: false }));
-    sign.position.set(0, 6.6, 0); sign.scale.set(4.2, 1.64, 1); g.add(sign);
+    const sign = new THREE.Sprite(new THREE.SpriteMaterial({ map: signTexture(p.label || tgt?.name || p.to, tgt && tgt.zone !== 'safe' ? `Lv${tgt.lv[0]}-${tgt.lv[1]}` : '', isDun ? '#9a7cff' : '#6aa8ff', isDun ? 'dungeon' : 'gate'), depthWrite: false }));
+    sign.position.set(0, 6.6, 0); sign.scale.set(5.4, 1.69, 1); g.add(sign);
     group.add(g);
     return { kind: p.kind, x: p.x, z: p.z, r: 2.6, to: p.to, label: p.label };
   });

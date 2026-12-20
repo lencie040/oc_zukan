@@ -26,12 +26,12 @@
       <div class="barbox hp" title="HP"><i id="hp-trail" class="trail"></i><i id="hp-fill"></i><span id="hp-txt"></span></div>
       <div class="barbox en" title="エナジー（スキルに使う）"><i id="en-fill"></i><span id="en-txt"></span></div>
       <div class="exprow"><div class="barbox exp" title="経験値"><i id="exp-fill"></i></div><small id="exp-txt"></small></div>
-      <div class="prow small"><span id="silver-box" title="シルバー">🪙 <b id="silver">0</b></span><span id="buffs"></span></div>
+      <div class="prow small"><span id="silver-box" title="シルバー"><i data-icon="silver"></i> <b id="silver">0</b></span><span id="buffs"></span></div>
     </div>
   </section>
 
   <section id="guide" aria-live="polite">
-    <div class="gh"><b>🧭 ガイド</b><span class="gp"></span><button class="gx" aria-label="ガイドをかくす">✕</button></div>
+    <div class="gh"><b><i data-icon="guide"></i> ガイド</b><span class="gp"></span><button class="gx" aria-label="ガイドをかくす"><i data-icon="close"></i></button></div>
     <div class="gt"></div>
     <div class="gs"></div>
     <div class="gbar"><i></i></div>
@@ -43,7 +43,7 @@
   </div>
 
   <div id="bossbar" class="ghost">
-    <div class="bhead"><span class="crown">👑</span><b class="bn"></b><span class="bels"></span></div>
+    <div class="bhead"><span class="crown"><i data-icon="crown"></i></span><b class="bn"></b><span class="bels"></span></div>
     <div class="bb"><i class="trail"></i><i class="fill"></i><span class="bhp"></span></div>
   </div>
 
@@ -60,7 +60,7 @@
     <div class="mmwrap">
       <canvas id="minimap" aria-label="ミニマップ"></canvas>
       <span class="compass">N</span>
-      <div class="zoom"><button id="zoom-in" aria-label="ズームイン">＋</button><button id="zoom-out" aria-label="ズームアウト">−</button></div>
+      <div class="zoom"><button id="zoom-in" aria-label="ズームイン"><i data-icon="plus"></i></button><button id="zoom-out" aria-label="ズームアウト"><i data-icon="minus"></i></button></div>
     </div>
     <div id="netline" data-mode="solo"><i class="dot"></i><span id="netstatus">オフライン</span> <span id="players"></span></div>
   </div>
@@ -78,12 +78,12 @@
   </div>
 
   <nav id="menu" aria-label="メニュー">
-    <button data-p="chara" aria-label="キャラ (C)">👤<span>キャラ</span></button>
-    <button data-p="bag" aria-label="バッグ (B)">🎒<span>バッグ</span></button>
-    <button data-p="map" aria-label="マップ (M)">🗺️<span>マップ</span></button>
-    <button data-p="chat" aria-label="チャット (Enter)">💬<span>チャット</span></button>
-    <button data-p="help" aria-label="あそびかた (?)">❓<span>ヘルプ</span></button>
-    <button data-p="settings" aria-label="せってい">⚙️<span>せってい</span></button>
+    <button data-p="chara" aria-label="キャラ (C)"><i data-icon="chara"></i><span>キャラ</span></button>
+    <button data-p="bag" aria-label="バッグ (B)"><i data-icon="bag"></i><span>バッグ</span></button>
+    <button data-p="map" aria-label="マップ (M)"><i data-icon="map"></i><span>マップ</span></button>
+    <button data-p="chat" aria-label="チャット (Enter)"><i data-icon="chat"></i><span>チャット</span></button>
+    <button data-p="help" aria-label="あそびかた (?)"><i data-icon="help"></i><span>ヘルプ</span></button>
+    <button data-p="settings" aria-label="せってい"><i data-icon="settings"></i><span>せってい</span></button>
   </nav>
 
   <div id="skillname" class="ghost"></div>
@@ -94,13 +94,13 @@
 <div id="tip" role="tooltip"></div>
 
 <aside id="panel" aria-labelledby="panel-title">
-  <div class="phead"><b id="panel-title"></b><button id="panel-close" aria-label="とじる">✕</button></div>
+  <div class="phead"><b id="panel-title"></b><button id="panel-close" aria-label="とじる"><i data-icon="close"></i></button></div>
   <div id="panel-body"></div>
 </aside>
 
 <div id="help" role="dialog" aria-modal="true" aria-label="あそびかた">
   <div class="hbox">
-    <div class="hhead"><b>❓ あそびかた</b><button class="hclose" aria-label="とじる">✕</button></div>
+    <div class="hhead"><b><i data-icon="help"></i> あそびかた</b><button class="hclose" aria-label="とじる"><i data-icon="close"></i></button></div>
     <div class="hbody"></div>
   </div>
 </div>
@@ -109,7 +109,7 @@
 
 <div id="death" role="dialog" aria-modal="true">
   <div class="dbox">
-    <div class="dicon">💫</div>
+    <div class="dicon"><i data-icon="stun"></i></div>
     <div class="dt">たおれてしまった…</div>
     <div class="lost"></div>
     <div class="tip"></div>

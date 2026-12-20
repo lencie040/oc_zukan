@@ -1,6 +1,7 @@
 // 起動・カメラ・操作・マップ読み込み・オンライン同期
 import * as THREE from '../lib/three.module.min.js';
-import { MAPS, TOWNS, START_MAP } from './data.js';
+import { initIcons } from './icons.js';
+import { MAPS, TOWNS, START_MAP, ITEMS, KIT_ITEMS } from './data.js';
 import { buildWorld } from './world.js';
 import {
   G, newSave, loadSave, writeSave, loadCharTextures, createPlayer, createEnemy, clearEnemies, clearTransient,
@@ -559,7 +560,11 @@ async function boot() {
   applyQuality();
   // 看板の文字がきれいに描けるよう、フォントを少し待つ
   try { await Promise.race([document.fonts?.load('800 62px "M PLUS Rounded 1c"'), wait(2500)]); } catch { /* */ }
-  await loadCharTextures((k) => ui.loadingProgress(k));
+  await Promise.all([
+    loadCharTextures((k) => ui.loadingProgress(k)),
+    initIcons(['chara', 'craft', 'shop', 'bank', 'gate', 'dungeon', 'crown',
+      ...Object.values(ITEMS).map(it => it.icon), ...Object.values(KIT_ITEMS).map(it => it.icon)]),
+  ]);
   if (params.has('autostart')) {
     ui.hideLoading();
     return start({ name: params.get('name') || 'テスト', starter: Number(params.get('char') || 1), online: !params.has('offline') }, save && !params.has('fresh') ? save : null, true);

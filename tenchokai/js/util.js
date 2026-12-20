@@ -1,3 +1,4 @@
+import { drawIcon } from './icons.js';
 import * as THREE from '../lib/three.module.min.js';
 
 export function mulberry32(seed) {
@@ -147,22 +148,9 @@ export function seaTexture() {
   });
 }
 
-// 絵文字のバッジ（施設の目印など）
-export function emojiTexture(emoji, ring = '#ffffff') {
-  return canvasTexture('emoji:' + emoji + ring, 128, 128, (g) => {
-    g.translate(64, 64);
-    g.fillStyle = 'rgba(60,40,110,0.25)'; g.beginPath(); g.arc(0, 4, 52, 0, Math.PI * 2); g.fill();
-    g.fillStyle = '#ffffff'; g.beginPath(); g.arc(0, 0, 50, 0, Math.PI * 2); g.fill();
-    g.lineWidth = 6; g.strokeStyle = ring; g.stroke();
-    g.font = '64px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
-    g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText(emoji, 0, 4);
-  });
-}
-
 // 文字の看板テクスチャ
-export function signTexture(text, sub, color = '#6aa8ff') {
-  return canvasTexture('sign:' + text + sub + color, 512, 200, (g, w, h) => {
+export function signTexture(text, sub, color = '#6aa8ff', key = '') {
+  return canvasTexture('sign:' + text + sub + color + key, key ? 640 : 512, 200, (g, w, h) => {
     g.fillStyle = 'rgba(50,30,100,0.22)';
     roundRect(g, 14, 18, w - 28, h - 24, 40); g.fill();
     g.fillStyle = '#ffffff';
@@ -174,11 +162,13 @@ export function signTexture(text, sub, color = '#6aa8ff') {
     g.restore();
     roundRect(g, 8, 8, w - 16, h - 22, 40);
     g.lineWidth = 10; g.strokeStyle = color; g.stroke();
+    if (key) drawIcon(g, key, 95, 97, 138);
+    const center = w / 2 + (key ? 70 : 0), maxWidth = w - (key ? 186 : 36);
     g.fillStyle = '#3d3566';
     g.textAlign = 'center'; g.textBaseline = 'middle';
     g.font = '800 62px "M PLUS Rounded 1c", "Hiragino Maru Gothic ProN", sans-serif';
-    g.fillText(text, w / 2, sub ? 72 : (h - 14) / 2);
-    if (sub) { g.font = '800 38px "M PLUS Rounded 1c", "Hiragino Maru Gothic ProN", sans-serif'; g.fillStyle = color; g.fillText(sub, w / 2, 135); }
+    g.fillText(text, center, sub ? 72 : (h - 14) / 2, maxWidth);
+    if (sub) { g.font = '800 38px "M PLUS Rounded 1c", "Hiragino Maru Gothic ProN", sans-serif'; g.fillStyle = key ? '#655283' : color; g.fillText(sub, center, 135, maxWidth); }
   });
 }
 

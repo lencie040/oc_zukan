@@ -576,7 +576,7 @@ function runAct(p, act, a, tx, tz) {
       p.cs.kit[act.item] = Math.min(act.max || 1, cur + 1);
       const wKey = G.save.settings.keys === 'wasd' ? '2' : 'W';
       G.ui.log(`専用武器「${KIT_ITEMS[act.item]?.name || act.item}」を手にいれた！（${wKey}で使える）`, '#ffd36e');
-      floater(p.x, p.y + 2.6, p.z, KIT_ITEMS[act.item]?.icon || '★', '#ffd36e', true, 'loot');
+      floater(p.x, p.y + 2.6, p.z, '', '#ffd36e', true, 'loot', KIT_ITEMS[act.item]?.icon);
       sparkleBurst(p.x, p.y + 1.6, p.z, '#ffd36e', 12, 5, 0.7);
       audio.sfx('grant');
       G.ui.slotReady?.('w');
@@ -713,7 +713,7 @@ function playerDown() {
     for (const k of Object.keys(bag)) {
       if (k.startsWith('potion')) continue;
       const n = Math.floor(bag[k] / 2);
-      if (n > 0) { bag[k] -= n; parts.push(`${ITEMS[k].icon}${n}`); }
+      if (n > 0) { bag[k] -= n; parts.push(`${ITEMS[k].name}×${n}`); }
     }
     if (parts.length) lost = '赤ゾーンで倒れたので、バッグの素材を半分落とした… ' + parts.join(' ');
   }
@@ -974,9 +974,9 @@ export function beamFx(src, dx, dz, len, width, dur, remote) {
   return g;
 }
 // 浮かぶ文字（ダメージ・回復・おしらせ）。kind で動き方と見た目を変える（描くのは ui.js）
-export function floater(x, y, z, text, color = '#fff', big = false, kind = 'info') {
+export function floater(x, y, z, text, color = '#fff', big = false, kind = 'info', icon = null) {
   if (G.save?.settings.numbers === false && (kind === 'dmg' || kind === 'resist')) return;
-  G.floaters.push({ x, y, z, text, color, big, kind, t: 0, vx: rand(-0.7, 0.7), life: big ? 1.5 : kind === 'dmg' || kind === 'resist' ? 0.85 : 1.15 });
+  G.floaters.push({ x, y, z, text, icon, color, big, kind, t: 0, vx: rand(-0.7, 0.7), life: big ? 1.5 : kind === 'dmg' || kind === 'resist' ? 0.85 : 1.15 });
 }
 
 // ---------------------------------------------------------------------
@@ -1289,14 +1289,14 @@ export function onEnemyKilled(ev) {
   G.save.silver += silver;
   const got = [], gotIcons = [];
   for (const [item, ch] of Object.entries(def.drops || {})) {
-    if (Math.random() < ch) { const n = def.boss ? 1 + Math.floor(Math.random() * 2) : 1; addItem(item, n); got.push(`${ITEMS[item].icon}${ITEMS[item].name}×${n}`); gotIcons.push(ITEMS[item].icon); }
+    if (Math.random() < ch) { const n = def.boss ? 1 + Math.floor(Math.random() * 2) : 1; addItem(item, n); got.push(`${ITEMS[item].name}×${n}`); gotIcons.push(ITEMS[item].icon); }
   }
-  if (Math.random() < 0.06 && !def.boss) { addItem('potion', 1); got.push('🧪回復薬'); gotIcons.push('🧪'); }
+  if (Math.random() < 0.06 && !def.boss) { addItem('potion', 1); got.push('回復薬'); gotIcons.push('potion'); }
   if (hasEl(p.ch.elements, '闇')) healPlayer(Math.round(p.st.maxHp * 0.05), true);
   const gy = G.world.heightAt(ev.x, ev.z);
   floater(ev.x, gy + 2.5, ev.z, `+${exp} EXP`, '#c9b6ff', false, 'exp');
   // 手に入れたものがバッグへ飛んでいく
-  G.ui.fly?.(ev.x, gy + 1.2, ev.z, '🪙', 'silver');
+  G.ui.fly?.(ev.x, gy + 1.2, ev.z, 'silver', 'silver');
   gotIcons.forEach((ic, i) => setTimeout(() => G.ui.fly?.(ev.x, gy + 1.2, ev.z, ic, 'bag'), 120 + i * 110));
   if (gotIcons.length) setTimeout(() => audio.sfx('pickup'), 200);
   else audio.sfx('coin');
@@ -1381,12 +1381,12 @@ function finishGather(p, n) {
   addItem(n.def.item, amt);
   const it = ITEMS[n.def.item];
   const ny = G.world.heightAt(n.x, n.z);
-  floater(n.x, ny + 2, n.z, `${it.icon}+${amt}`, '#ffffff', true, 'loot');
+  floater(n.x, ny + 2, n.z, `+${amt}`, '#ffffff', true, 'loot', it.icon);
   sparkleBurst(n.x, ny + 1, n.z, '#bff3df', 12, 3.5, 0.7);
   audio.sfx('gather');
   G.ui.fly?.(n.x, ny + 1, n.z, it.icon, 'bag');
   G.ui.tut?.('gather');
-  G.ui.log(`${it.icon}${it.name} を ${amt}個 採取した`, '#bff3df');
+  G.ui.log(`${it.name} を ${amt}個 採取した`, '#bff3df', it.icon);
   if (G.net.authority) applyGather(n.id);
   else { n.charges--; G.net.toHost({ t: 'gather', n: n.id }); }
   // まだ残っていたら続けて採取

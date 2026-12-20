@@ -138,25 +138,25 @@ export const CHARACTERS = [
 
 // 専用武器などのキャラ持ち物
 export const KIT_ITEMS = {
-  otogi: { name: '御伽噺の闇', icon: '🌘' },
-  nanisuru: { name: 'なにするのです！？', icon: '🪄' },
+  otogi: { name: '御伽噺の闇', icon: 'otogi' },
+  nanisuru: { name: 'なにするのです！？', icon: 'nanisuru' },
 };
 
 // ---------------------------------------------------------------------
 //  素材・アイテム
 // ---------------------------------------------------------------------
 export const ITEMS = {
-  cotton:    { name: '雲わた',       icon: '☁️', price: 6 },
-  herb:      { name: '星草',         icon: '🌿', price: 6 },
-  stone:     { name: '星の小石',     icon: '🪨', price: 7 },
-  wood:      { name: '星屑の木材',   icon: '🪵', price: 14 },
-  ice:       { name: '氷晶',         icon: '❄️', price: 26 },
-  jade:      { name: '翠晶',         icon: '💎', price: 30 },
-  starshard: { name: '星のかけら',   icon: '⭐', price: 18 },
-  thunder:   { name: '雷のかけら',   icon: '⚡', price: 24 },
-  bond:      { name: '絆の結晶',     icon: '🔮', price: 500 },
-  potion:    { name: '回復薬',       icon: '🧪', price: 40, use: { heal: 0.35 } },
-  potion2:   { name: '上回復薬',     icon: '💖', price: 120, use: { heal: 0.6 } },
+  cotton:    { name: '雲わた',       icon: 'cotton', price: 6 },
+  herb:      { name: '星草',         icon: 'herb', price: 6 },
+  stone:     { name: '星の小石',     icon: 'stone', price: 7 },
+  wood:      { name: '星屑の木材',   icon: 'wood', price: 14 },
+  ice:       { name: '氷晶',         icon: 'ice', price: 26 },
+  jade:      { name: '翠晶',         icon: 'jade', price: 30 },
+  starshard: { name: '星のかけら',   icon: 'starshard', price: 18 },
+  thunder:   { name: '雷のかけら',   icon: 'thunder', price: 24 },
+  bond:      { name: '絆の結晶',     icon: 'bond', price: 500 },
+  potion:    { name: '回復薬',       icon: 'potion', price: 40, use: { heal: 0.35 } },
+  potion2:   { name: '上回復薬',     icon: 'potion2', price: 120, use: { heal: 0.6 } },
 };
 
 export const RECIPES = [
