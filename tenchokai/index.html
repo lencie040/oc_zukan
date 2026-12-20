@@ -2,87 +2,149 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#6a5fbf">
 <title>天鳥界オンライン | オリキャラ図鑑</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;700;800;900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 <script src="lib/peerjs.min.js"></script>
 </head>
-<body>
-<canvas id="view"></canvas>
+<body class="in-title">
+<canvas id="view" aria-label="ゲーム画面"></canvas>
 <canvas id="overlay"></canvas>
+<div id="vignette"></div>
+<div id="flash"></div>
 
 <!-- HUD -->
 <div id="hud">
-  <div id="pframe">
-    <div class="pimg"><img id="pf-img" alt=""></div>
+  <section id="pframe" aria-label="じぶんの状態">
+    <div class="pimg"><img id="pf-img" alt=""><span id="pf-lv"></span></div>
     <div class="pinfo">
-      <div class="prow"><b id="pf-name"></b><span id="pf-lv"></span><span id="pf-els"></span></div>
-      <div class="barbox hp"><i id="hp-fill"></i><span id="hp-txt"></span></div>
-      <div class="barbox en"><i id="en-fill"></i><span id="en-txt"></span></div>
-      <div class="barbox exp"><i id="exp-fill"></i></div>
-      <div class="prow small"><span>🪙 <b id="silver">0</b></span><span id="buffs"></span></div>
+      <div class="prow"><b id="pf-name"></b><span id="pf-stars"></span><span id="pf-els"></span></div>
+      <div class="barbox hp" title="HP"><i id="hp-trail" class="trail"></i><i id="hp-fill"></i><span id="hp-txt"></span></div>
+      <div class="barbox en" title="エナジー（スキルに使う）"><i id="en-fill"></i><span id="en-txt"></span></div>
+      <div class="exprow"><div class="barbox exp" title="経験値"><i id="exp-fill"></i></div><small id="exp-txt"></small></div>
+      <div class="prow small"><span id="silver-box" title="シルバー">🪙 <b id="silver">0</b></span><span id="buffs"></span></div>
     </div>
-  </div>
+  </section>
 
-  <div id="zone">
+  <section id="guide" aria-live="polite">
+    <div class="gh"><b>🧭 ガイド</b><span class="gp"></span><button class="gx" aria-label="ガイドをかくす">✕</button></div>
+    <div class="gt"></div>
+    <div class="gs"></div>
+    <div class="gbar"><i></i></div>
+  </section>
+
+  <div id="zone" class="ghost">
     <span id="zone-badge"></span>
     <div><b id="zone-name"></b><small id="zone-sub"></small></div>
   </div>
 
-  <div id="mapbox">
-    <canvas id="minimap" width="180" height="180"></canvas>
-    <div id="netline"><span id="netstatus">…</span> <span id="players"></span></div>
+  <div id="bossbar" class="ghost">
+    <div class="bhead"><span class="crown">👑</span><b class="bn"></b><span class="bels"></span></div>
+    <div class="bb"><i class="trail"></i><i class="fill"></i><span class="bhp"></span></div>
   </div>
 
-  <div id="target"><div class="tn"></div><div class="tels"></div><div class="tbar"><i class="tfill"></i><span class="thp"></span></div></div>
+  <div id="target" class="ghost">
+    <div class="timg"></div>
+    <div class="tbody">
+      <div class="tn"></div>
+      <div class="tels"></div>
+      <div class="tbar"><i class="ttrail"></i><i class="tfill"></i><span class="thp"></span></div>
+    </div>
+  </div>
+
+  <div id="mapbox">
+    <div class="mmwrap">
+      <canvas id="minimap" aria-label="ミニマップ"></canvas>
+      <span class="compass">N</span>
+      <div class="zoom"><button id="zoom-in" aria-label="ズームイン">＋</button><button id="zoom-out" aria-label="ズームアウト">−</button></div>
+    </div>
+    <div id="netline" data-mode="solo"><i class="dot"></i><span id="netstatus">オフライン</span> <span id="players"></span></div>
+  </div>
+
+  <button id="prompt"><kbd>F</kbd><span class="pi"></span><span class="pt"></span></button>
 
   <div id="bottom">
     <div id="passive"></div>
     <div id="skillbar"></div>
   </div>
 
-  <div id="logwrap">
-    <div id="log"></div>
-    <input id="chatinput" maxlength="80" placeholder="チャット（Enterで送信）" autocomplete="off">
+  <div id="logwrap" class="quiet">
+    <div id="log" aria-live="polite"></div>
+    <input id="chatinput" maxlength="80" placeholder="チャット（Enterで送信・Escでやめる）" autocomplete="off" enterkeyhint="send">
   </div>
 
-  <div id="menu">
-    <button data-p="chara" title="キャラ (C)">👤<span>キャラ</span></button>
-    <button data-p="bag" title="バッグ (B)">🎒<span>バッグ</span></button>
-    <button data-p="map" title="マップ (M)">🗺️<span>マップ</span></button>
-    <button data-p="settings" title="せってい">⚙️<span>せってい</span></button>
-  </div>
+  <nav id="menu" aria-label="メニュー">
+    <button data-p="chara" aria-label="キャラ (C)">👤<span>キャラ</span></button>
+    <button data-p="bag" aria-label="バッグ (B)">🎒<span>バッグ</span></button>
+    <button data-p="map" aria-label="マップ (M)">🗺️<span>マップ</span></button>
+    <button data-p="chat" aria-label="チャット (Enter)">💬<span>チャット</span></button>
+    <button data-p="help" aria-label="あそびかた (?)">❓<span>ヘルプ</span></button>
+    <button data-p="settings" aria-label="せってい">⚙️<span>せってい</span></button>
+  </nav>
 
-  <div id="skillname"></div>
-  <div id="toast"></div>
-  <div id="banner"></div>
+  <div id="skillname" class="ghost"></div>
+  <div id="toasts" class="ghost"></div>
+  <div id="banner" class="ghost"></div>
+  <div id="flyers" class="ghost"></div>
 </div>
+<div id="tip" role="tooltip"></div>
 
-<div id="panel">
-  <div class="phead"><b id="panel-title"></b><button id="panel-close">✕</button></div>
+<aside id="panel" aria-labelledby="panel-title">
+  <div class="phead"><b id="panel-title"></b><button id="panel-close" aria-label="とじる">✕</button></div>
   <div id="panel-body"></div>
+</aside>
+
+<div id="help" role="dialog" aria-modal="true" aria-label="あそびかた">
+  <div class="hbox">
+    <div class="hhead"><b>❓ あそびかた</b><button class="hclose" aria-label="とじる">✕</button></div>
+    <div class="hbody"></div>
+  </div>
 </div>
 
-<div id="death"><div class="dbox"><div class="dt">たおれてしまった…</div><div class="lost"></div><button>町で復活する</button></div></div>
-<div id="fade"></div>
+<div id="modal"></div>
+
+<div id="death" role="dialog" aria-modal="true">
+  <div class="dbox">
+    <div class="dicon">💫</div>
+    <div class="dt">たおれてしまった…</div>
+    <div class="lost"></div>
+    <div class="tip"></div>
+    <button>町で復活する</button>
+  </div>
+</div>
+
+<div id="fade"><div class="fbox"><small></small><b></b><span></span></div></div>
 
 <div id="title">
-  <div class="tbox">
-    <div class="logo"><small>TENCHOKAI ONLINE</small><h1>天鳥界オンライン</h1><p>ハニョ銀河の空に浮かぶ島々を、オリキャラでめぐる箱庭MMO</p></div>
+  <header class="logo">
+    <small>TENCHOKAI ONLINE</small>
+    <h1>天鳥界<span>オンライン</span></h1>
+    <p>ハニョ銀河の空に浮かぶ島々を、オリキャラでめぐる箱庭MMO</p>
+  </header>
+  <div class="tpanel">
     <p id="title-sub"></p>
-    <div id="starter-label"></div>
-    <div id="starter"></div>
-    <label class="tl">なまえ <input id="title-name" maxlength="12" placeholder="たびびと"></label>
-    <label class="tl chk"><input type="checkbox" id="title-online" checked> オンラインで遊ぶ（同じマップの人と会える）</label>
-    <button id="title-start">冒険をはじめる</button>
-    <p class="tiny"><a href="../">オリキャラ図鑑に戻る</a></p>
+    <div id="starter" role="radiogroup" aria-label="はじめのキャラ"></div>
+    <div class="tform">
+      <label class="field"><span>なまえ</span><input id="title-name" maxlength="12" placeholder="たびびと" autocomplete="nickname"></label>
+      <label class="switch"><input type="checkbox" id="title-online" checked><i></i><span>オンライン<small>同じマップの人と会える</small></span></label>
+    </div>
+    <button id="title-start" class="cta">冒険をはじめる</button>
+    <p class="tiny"><a href="../">← オリキャラ図鑑に戻る</a><button id="title-reset" class="linkbtn">データを消す</button></p>
   </div>
 </div>
 
-<div id="loading" class="show"><div>読み込み中…</div></div>
+<div id="loading" class="show">
+  <div class="lbox">
+    <small>TENCHOKAI ONLINE</small>
+    <b>天鳥界オンライン</b>
+    <div class="lbar"><i></i></div>
+    <span>島をよみこみ中…</span>
+  </div>
+</div>
 
 <script type="module" src="js/main.js"></script>
 </body>

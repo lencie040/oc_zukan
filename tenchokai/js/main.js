@@ -1,6 +1,6 @@
 // 起動・カメラ・操作・マップ読み込み・オンライン同期
 import * as THREE from '../lib/three.module.min.js';
-import { MAPS, TOWNS, START_MAP, CHARACTERS } from './data.js';
+import { MAPS, TOWNS, START_MAP } from './data.js';
 import { buildWorld } from './world.js';
 import {
   G, newSave, loadSave, writeSave, loadCharTextures, createPlayer, createEnemy, clearEnemies, clearTransient,
@@ -10,30 +10,53 @@ import {
 } from './game.js';
 import { Net } from './net.js';
 import { createUI, showTitle } from './ui.js';
+import { PostFX } from './post.js';
+import { audio } from './audio.js';
+import { canvasTexture } from './util.js';
 
 const params = new URLSearchParams(location.search);
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ---------------- レンダラー ----------------
 const canvas = document.getElementById('view');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: params.has('test') });
 renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.5, 2600);
 G.scene = scene; G.camera = camera;
+let post = null;
+
+// 画質：high（影＋光のにじみ）/ mid（影）/ low（軽い）。スマホは mid から
+G.defaultGfx = (matchMedia('(pointer: coarse)').matches || Math.min(innerWidth, innerHeight) < 600) ? 'mid' : 'high';
+function gfx() { return G.save?.settings.gfx || G.pendingSave?.settings?.gfx || G.defaultGfx; }
+const density = () => (gfx() === 'low' ? 0.5 : 1);
 
 function applyQuality() {
-  const q = G.save?.settings.quality ?? 1;
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, q >= 1 ? 1.75 : 1));
+  const q = gfx();
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, q === 'low' ? 1 : 1.5));
   renderer.setSize(innerWidth, innerHeight, false);
+  renderer.shadowMap.enabled = q !== 'low';
+  if (q === 'high') {
+    if (!post) post = new PostFX(renderer);
+    const s = renderer.getDrawingBufferSize(new THREE.Vector2());
+    post.setSize(s.x, s.y);
+  } else if (post) { post.dispose(); post = null; }
 }
 function onResize() { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); applyQuality(); }
 addEventListener('resize', onResize);
+function render() {
+  if (post) post.render(scene, camera);
+  else { renderer.setRenderTarget(null); renderer.render(scene, camera); }
+}
+const pxScale = () => renderer.domElement.height / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
 
 // ---------------- オンライン ----------------
 let ui = null;
 const net = new Net({
   status: (t) => ui?.status(t),
-  modeChanged: () => {},
+  modeChanged: (m) => ui?.netMode?.(m),
   remoteCount: () => G.remotes.size,
   onBecomeHost: () => {
     // それまで受け取っていた敵の状態をそのまま引き継いで、自分が動かす
@@ -87,7 +110,7 @@ const net = new Net({
         const s = d.e;
         let e = G.enemies.get(s.id);
         if (!e) e = createEnemy({ id: s.id, type: s.type, x: s.x, z: s.z, lv: s.lv, summoned: s.summoned, respawn: s.respawn });
-        e.dead = false; e.hp = s.hp; e.x = e.tx = s.x; e.z = e.tz = s.z; e.bb.root.visible = true; e.bb.mat.opacity = 1; e.bb.sprite.position.y = 0;
+        e.dead = false; e.hp = s.hp; e.x = e.tx = s.x; e.z = e.tz = s.z; e.bb.root.visible = true; e.bb.mat.opacity = 1; e.bb.sprite.position.y = 0; e.bb.pop = 1;
         break;
       }
       case 'node': if (G.world.nodes[d.n]) G.world.nodes[d.n].charges = d.c; break;
@@ -114,7 +137,6 @@ function netSync(dt) {
   syncT = 0.1;
   if (net.mode === 'client') net.toHost({ t: 'st', ...myState() });
   else if (net.mode === 'host' && net.conns.size) {
-    // （10回に1回はハートビートを兼ねる）
     net.broadcast({ t: 'ps', p: [myState(), ...[...G.remotes.values()].map(remoteState)] });
     net.broadcast({ t: 'es', e: enemySnapshots() });
   }
@@ -125,17 +147,26 @@ let hiddenT = null;
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) hiddenT = setTimeout(() => net.handoff(), 4000);
   else clearTimeout(hiddenT);
+  audio.setHidden(document.hidden);
 });
 
 // ---------------- マップ読み込み ----------------
+const musicFor = (def) => (def.dungeon ? 'cave' : def.zone === 'safe' ? 'town' : def.zone === 'red' ? 'danger' : 'field');
+
 async function loadMap(id, opts = {}) {
+  if (G.loadingMap) return;
+  G.loadingMap = true;
   G.warping = true;
-  ui?.fade(true);
-  await new Promise((r) => setTimeout(r, opts.instant ? 0 : 280));
+  const def = MAPS[id];
+  if (!opts.instant) {
+    ui?.fade(true, def);
+    if (opts.via !== 'stay') audio.sfx('warp');
+    await wait(G.save?.settings.reduceMotion ? 220 : 480);
+  }
   net.leave();
   clearRemotes(); clearEnemies(); clearTransient();
   if (G.world) { scene.remove(G.world.group); G.world.dispose(); }
-  const w = buildWorld(id, G.save.settings.quality);
+  const w = buildWorld(id, density(), { shadows: gfx() !== 'low' });
   G.world = w;
   scene.add(w.group);
   scene.fog = new THREE.Fog(w.fog, 70, w.theme.dark ? 420 : 620);
@@ -147,6 +178,7 @@ async function loadMap(id, opts = {}) {
   else if (opts.via === 'portal') { const po = w.portals.find((p) => p.to === opts.from); if (po) { const d = Math.hypot(po.x, po.z) || 1; x = po.x - po.x / d * 5; z = po.z - po.z / d * 5; } }
   else if (opts.via === 'gate' && w.gate) { x = w.gate.x; z = w.gate.z + 3.5; }
   else if (opts.via === 'load') { x = G.save.x; z = G.save.z; }
+  else if (opts.via === 'stay' && G.player) { x = G.player.x; z = G.player.z; }
   if (!w.walkable(x, z)) { x = 0; z = 8; }
   [x, z] = w.collide(x, z, 0.6);
 
@@ -154,30 +186,108 @@ async function loadMap(id, opts = {}) {
   else {
     const p = G.player;
     p.x = x; p.z = z; p.moveTo = null; p.target = null; p.gatherNode = null; p.interact = null; p.channel = null; p.leap = null; p.queue = [];
+    G.scene.add(p.bb.root); // タイトル→ゲームのときなどに外れていても戻す
   }
   camFollow.set(x, w.heightAt(x, z), z);
   G.save.map = id;
   writeSave();
-  ui.onMapLoaded(w);
+  if (opts.via !== 'stay') ui.onMapLoaded(w);
+  else ui.onMapLoaded(w, true);
+  audio.music(musicFor(def));
   net.enabled = G.save.settings.online;
   net.join(id);
+  G.player.bb.pop = opts.via === 'stay' ? 0 : 1; // 着地のぽよん
   ui.fade(false);
   G.warping = false;
+  G.loadingMap = false;
 }
 
 // ---------------- カメラ ----------------
 const camFollow = new THREE.Vector3();
-let camDist = 24;
+let camDist = 26, camDistT = 26;
 const PITCH = THREE.MathUtils.degToRad(55);
+let shake = 0;
+G.shake = (a) => {
+  if (G.save?.settings.shake === false || G.save?.settings.reduceMotion) return;
+  shake = Math.min(1.4, shake + a);
+};
 function updateCamera(dt) {
   const p = G.player;
   if (!p) return;
-  const k = 1 - Math.exp(-dt * 8);
-  camFollow.x += (p.x - camFollow.x) * k;
-  camFollow.z += (p.z - camFollow.z) * k;
+  camDist += (camDistT - camDist) * (1 - Math.exp(-dt * 10));
+  const k = 1 - Math.exp(-dt * 7);
+  // 歩いている方向を少しだけ先に見る
+  const ax = p.moving && !p.dead ? p.dirX * 1.8 : 0, az = p.moving && !p.dead ? p.dirZ * 1.4 : 0;
+  camFollow.x += (p.x + ax - camFollow.x) * k;
+  camFollow.z += (p.z + az - camFollow.z) * k;
   camFollow.y += (p.y - camFollow.y) * k;
-  camera.position.set(camFollow.x, camFollow.y + Math.sin(PITCH) * camDist, camFollow.z + Math.cos(PITCH) * camDist);
-  camera.lookAt(camFollow.x, camFollow.y + 1, camFollow.z);
+  shake *= Math.exp(-dt * 6);
+  if (shake < 0.002) shake = 0;
+  const t = performance.now() / 1000;
+  const sx = (Math.sin(t * 61) + Math.sin(t * 23.7) * 0.6) * shake * 0.32;
+  const sy = (Math.sin(t * 47) + Math.sin(t * 31.3) * 0.6) * shake * 0.32;
+  const d = p.dead ? camDist * 0.8 : camDist;
+  camera.position.set(camFollow.x + sx, camFollow.y + Math.sin(PITCH) * d + sy, camFollow.z + Math.cos(PITCH) * d);
+  camera.lookAt(camFollow.x + sx, camFollow.y + 1, camFollow.z);
+}
+
+// ---------------- 地面の目印（クリック地点・ターゲット・ホバー） ----------------
+const reticleTex = canvasTexture('reticle', 256, 256, (c) => {
+  c.translate(128, 128);
+  c.strokeStyle = '#ffffff'; c.lineWidth = 10;
+  for (let i = 0; i < 4; i++) { c.beginPath(); c.arc(0, 0, 100, i * Math.PI / 2 + 0.22, (i + 1) * Math.PI / 2 - 0.22); c.stroke(); }
+  c.fillStyle = '#ffffff';
+  for (let i = 0; i < 4; i++) { c.save(); c.rotate(i * Math.PI / 2 + Math.PI / 4); c.beginPath(); c.moveTo(0, -112); c.lineTo(-14, -84); c.lineTo(14, -84); c.closePath(); c.fill(); c.restore(); }
+  c.lineWidth = 3; c.globalAlpha = 0.5; c.beginPath(); c.arc(0, 0, 78, 0, Math.PI * 2); c.stroke();
+});
+const clickTex = canvasTexture('clickmark', 128, 128, (c) => {
+  c.translate(64, 64);
+  c.strokeStyle = '#ffffff'; c.lineWidth = 8; c.beginPath(); c.arc(0, 0, 48, 0, Math.PI * 2); c.stroke();
+  c.lineWidth = 4; c.globalAlpha = 0.6; c.beginPath(); c.arc(0, 0, 30, 0, Math.PI * 2); c.stroke();
+  c.globalAlpha = 1; c.fillStyle = '#ffffff'; c.beginPath(); c.arc(0, 0, 9, 0, Math.PI * 2); c.fill();
+});
+function groundDecal(tex, color) {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: tex, color, transparent: true, depthTest: false, depthWrite: false }));
+  m.rotation.x = -Math.PI / 2; m.renderOrder = -1; m.visible = false; scene.add(m);
+  return m;
+}
+const marker = groundDecal(clickTex, '#ffffff');
+const targetRing = groundDecal(reticleTex, '#ff5d73');
+const hoverRing = groundDecal(reticleTex, '#ffffff');
+let markerT = 0;
+function clickMarker(g) { marker.position.set(g.x, g.y + 0.1, g.z); marker.visible = true; markerT = 0.55; }
+function updateMarkers(dt) {
+  if (markerT > 0) {
+    markerT -= dt;
+    const k = 1 - markerT / 0.55;
+    marker.scale.setScalar(0.6 + Math.sin(Math.min(1, k * 2.2) * Math.PI * 0.5) * 1.0);
+    marker.material.opacity = Math.min(1, markerT * 3);
+    if (markerT <= 0) marker.visible = false;
+  }
+  const p = G.player, w = G.world;
+  const t = performance.now() / 1000;
+  const tg = p && !p.dead && p.target && !p.target.dead ? p.target : null;
+  targetRing.visible = !!tg;
+  if (tg) {
+    targetRing.position.set(tg.x, tg.y + 0.1, tg.z);
+    targetRing.scale.setScalar(Math.max(2.2, tg.radius * 3.2) * (1 + Math.sin(t * 6) * 0.04));
+    targetRing.rotation.z = t * 0.8;
+  }
+  const h = G.hover;
+  let hv = null, hr = 2, hc = '#ffffff';
+  if (h && w && !G.warping) {
+    if (h.kind === 'enemy' && h.obj !== tg) { hv = h.obj; hr = Math.max(2.2, h.obj.radius * 3.2); }
+    else if (h.kind === 'node') { hv = h.obj; hr = 2.6; hc = '#bff3df'; }
+    else if (h.kind === 'npc' || h.kind === 'gate') { hv = h.obj; hr = h.kind === 'gate' ? 6 : 3.6; hc = '#ffe6a8'; }
+  }
+  hoverRing.visible = !!hv;
+  if (hv) {
+    hoverRing.position.set(hv.x, w.heightAt(hv.x, hv.z) + 0.12, hv.z);
+    hoverRing.scale.setScalar(hr);
+    hoverRing.rotation.z = -t * 0.6;
+    hoverRing.material.color.set(hc);
+    hoverRing.material.opacity = 0.75;
+  }
 }
 
 // ---------------- 操作 ----------------
@@ -209,14 +319,16 @@ function screenOf(x, y, z) {
 function findHover() {
   const [mx, my] = mouseScreen;
   let best = null, bd = 1e9;
+  camUp.setFromMatrixColumn(camera.matrixWorld, 1);
   for (const e of G.enemies.values()) {
     if (e.dead) continue;
-    camUp.setFromMatrixColumn(camera.matrixWorld, 1);
     const top = screenOf(e.x + camUp.x * e.h, e.y + camUp.y * e.h, e.z + camUp.z * e.h), bot = screenOf(e.x, e.y, e.z);
     if (!top || !bot) continue;
-    const hh = Math.max(20, bot[1] - top[1]);
+    const hh = Math.max(24, bot[1] - top[1]);
     const cx = (top[0] + bot[0]) / 2, cy = (top[1] + bot[1]) / 2;
-    const dx = (mx - cx) / (hh * 0.45), dy = (my - cy) / (hh * 0.6);
+    // タッチは指が太いので少し広めに
+    const pad = G.touchMode ? 1.35 : 1;
+    const dx = (mx - cx) / (hh * 0.45 * pad), dy = (my - cy) / (hh * 0.6 * pad);
     const d = dx * dx + dy * dy;
     if (d < 1 && d < bd) { bd = d; best = { kind: 'enemy', obj: e }; }
   }
@@ -236,59 +348,77 @@ function findHover() {
   return best;
 }
 
-function clickAt(ev) {
+function clickAt() {
   const p = G.player;
   if (!p || p.dead || G.warping) return;
   const h = findHover();
   p.interact = null; p.gatherNode = null;
-  if (h?.kind === 'enemy') { p.target = h.obj; p.moveTo = null; return; }
-  if (h?.kind === 'node') { p.target = null; p.moveTo = null; p.gatherNode = h.obj; return; }
-  if (h?.kind === 'npc' || h?.kind === 'gate') { p.target = null; p.moveTo = null; p.interact = h.obj; return; }
+  if (h?.kind === 'enemy') { if (p.target !== h.obj) audio.sfx('target'); p.target = h.obj; p.moveTo = null; return; }
+  if (h?.kind === 'node') { p.target = null; p.moveTo = null; p.gatherNode = h.obj; audio.sfx('tap'); return; }
+  if (h?.kind === 'npc' || h?.kind === 'gate') { p.target = null; p.moveTo = null; p.interact = h.obj; audio.sfx('tap'); return; }
   const g = groundPoint(true);
   if (g) { p.moveTo = { x: g.x, z: g.z }; p.target = null; clickMarker(g); }
 }
-let markerT = 0;
-const marker = new THREE.Mesh(new THREE.RingGeometry(0.35, 0.55, 24), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, depthTest: false, depthWrite: false }));
-marker.rotation.x = -Math.PI / 2; marker.renderOrder = -1; marker.visible = false; scene.add(marker);
-function clickMarker(g) { marker.position.set(g.x, g.y + 0.1, g.z); marker.visible = true; markerT = 0.5; }
 
+// 2本指でズーム（スマホ）
+const pointers = new Map();
+let pinchD = 0;
+function pinchDist() { const [a, b] = [...pointers.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]); }
 canvas.addEventListener('pointermove', (ev) => {
+  if (pointers.has(ev.pointerId)) pointers.set(ev.pointerId, [ev.clientX, ev.clientY]);
+  if (pointers.size === 2) {
+    const d = pinchDist();
+    if (pinchD > 0) camDistT = THREE.MathUtils.clamp(camDistT * (pinchD / d), 12, 46);
+    pinchD = d;
+    return;
+  }
   mouse.set((ev.clientX / innerWidth) * 2 - 1, -(ev.clientY / innerHeight) * 2 + 1);
   mouseScreen = [ev.clientX, ev.clientY];
 });
 canvas.addEventListener('pointerdown', (ev) => {
+  audio.unlock();
   G.touchMode = ev.pointerType === 'touch';
+  pointers.set(ev.pointerId, [ev.clientX, ev.clientY]);
+  if (pointers.size >= 2) { pinchD = pinchDist(); mouseDown = false; if (G.player) G.player.moveTo = null; return; }
   mouse.set((ev.clientX / innerWidth) * 2 - 1, -(ev.clientY / innerHeight) * 2 + 1);
   mouseScreen = [ev.clientX, ev.clientY];
   if (ui.isPanelOpen() && innerWidth < 760) ui.closePanel();
+  if (ev.button === 2) return;
   mouseDown = true;
-  clickAt(ev);
+  clickAt();
 });
-addEventListener('pointerup', () => { mouseDown = false; });
+const endPointer = (ev) => { pointers.delete(ev.pointerId); if (pointers.size < 2) pinchD = 0; mouseDown = false; };
+addEventListener('pointerup', endPointer);
+addEventListener('pointercancel', endPointer);
 canvas.addEventListener('contextmenu', (ev) => ev.preventDefault());
-canvas.addEventListener('wheel', (ev) => { camDist = THREE.MathUtils.clamp(camDist + Math.sign(ev.deltaY) * 2, 12, 44); ev.preventDefault(); }, { passive: false });
+canvas.addEventListener('wheel', (ev) => { camDistT = THREE.MathUtils.clamp(camDistT + Math.sign(ev.deltaY) * 2.5, 12, 46); ev.preventDefault(); }, { passive: false });
 
 const chatInput = document.getElementById('chatinput');
 addEventListener('keydown', (ev) => {
-  if (document.getElementById('title').classList.contains('show')) return;
+  audio.unlock();
+  if (document.body.classList.contains('in-title')) return;
+  if (ui?.modalOpen()) { if (ev.key === 'Escape') ui.closeModal(); return; }
   if (ev.target.tagName === 'INPUT') {
-    if (ev.target === chatInput && ev.key === 'Enter') {
+    if (ev.target === chatInput && ev.key === 'Enter' && !ev.isComposing) {
       const m = chatInput.value.trim().slice(0, 80);
-      chatInput.value = ''; chatInput.blur(); chatInput.classList.remove('show');
+      chatInput.value = ''; chatInput.blur(); ui.chatMode(false);
       if (m) sendChat(m);
-    } else if (ev.key === 'Escape') { ev.target.blur(); chatInput.classList.remove('show'); }
+    } else if (ev.key === 'Escape') { ev.target.blur(); ui.chatMode(false); }
     return;
   }
+  if (!G.player) return;
   const k = ev.key.length === 1 ? ev.key.toLowerCase() : ev.key;
   keys.add(k);
+  if (ev.repeat && k !== 'ArrowUp' && k !== 'ArrowDown' && k !== 'ArrowLeft' && k !== 'ArrowRight') return;
   const wasd = G.save.settings.keys === 'wasd';
-  if (k === 'Enter') { chatInput.classList.add('show'); chatInput.focus(); ev.preventDefault(); return; }
-  if (k === 'Escape') { ui.closePanel(); G.player.target = null; return; }
+  if (k === 'Enter') { ui.chatMode(true); ev.preventDefault(); return; }
+  if (k === 'Escape') { if (ui.helpOpen()) ui.toggleHelp(false); else if (ui.isPanelOpen()) ui.closePanel(); else G.player.target = null; return; }
   if (k === 'Tab') { ev.preventDefault(); targetNearest(); return; }
+  if (k === '?' || k === 'h') { ui.toggleHelp(); return; }
   if (!wasd) {
-    if (k === 'q') castSlot('q'); else if (k === 'w') castSlot('w'); else if (k === 'e') castSlot('e'); else if (k === '1') usePotion();
+    if (k === 'q') ui.pressSlot('q'); else if (k === 'w') ui.pressSlot('w'); else if (k === 'e') ui.pressSlot('e'); else if (k === '1') ui.pressSlot('potion');
   } else {
-    if (k === '1') castSlot('q'); else if (k === '2') castSlot('w'); else if (k === '3') castSlot('e'); else if (k === '4') usePotion();
+    if (k === '1') ui.pressSlot('q'); else if (k === '2') ui.pressSlot('w'); else if (k === '3') ui.pressSlot('e'); else if (k === '4') ui.pressSlot('potion');
   }
   if (k === 'c') ui.togglePanel('charaView');
   if (k === 'b' || k === 'i') ui.togglePanel('bag');
@@ -302,17 +432,22 @@ addEventListener('blur', () => keys.clear());
 function targetNearest() {
   const p = G.player; if (!p) return;
   const e = nearestEnemy(p.x, p.z, 20);
-  if (e) { p.target = e; p.moveTo = null; }
+  if (e) { if (p.target !== e) audio.sfx('target'); p.target = e; p.moveTo = null; }
+  else ui.toast('近くに敵がいません');
 }
-function interactNearest() {
-  const p = G.player, w = G.world;
-  const list = [...w.npcs, ...(w.gate ? [{ ...w.gate, kind: 'gate', label: '星門' }] : [])];
+function interactables() {
+  const w = G.world;
+  return [...w.npcs, ...(w.gate ? [{ ...w.gate, kind: 'gate', label: '星門' }] : [])];
+}
+function nearestInteract() {
+  const p = G.player;
   let best = null, bd = 1e9;
-  for (const it of list) { const d = Math.hypot(it.x - p.x, it.z - p.z); if (d < it.r + 1 && d < bd) { bd = d; best = it; } }
-  if (best) ui.openInteract(best);
+  for (const it of interactables()) { const d = Math.hypot(it.x - p.x, it.z - p.z); if (d < it.r + 1 && d < bd) { bd = d; best = it; } }
+  return best;
 }
+function interactNearest() { const best = nearestInteract(); if (best) ui.openInteract(best); }
 function sendChat(m) {
-  ui.chat(G.save.name, m);
+  ui.chat(G.save.name, m, true);
   if (net.mode === 'client') net.toHost({ t: 'chat', m });
   else if (net.mode === 'host') net.broadcast({ t: 'chat', n: G.save.name, m });
 }
@@ -327,9 +462,23 @@ function readInput() {
   return { dx, dz, moved: !!(dx || dz) };
 }
 
+// ボスが近いとボスの曲に
+let bossT = 0;
+function bossCheck(dt) {
+  bossT -= dt;
+  if (bossT > 0) return;
+  bossT = 0.5;
+  const p = G.player;
+  let boss = null;
+  for (const e of G.enemies.values()) if (e.boss && !e.dead && Math.hypot(e.x - p.x, e.z - p.z) < 28) boss = e;
+  G.nearBoss = boss;
+  audio.music(boss ? 'boss' : musicFor(G.world.def));
+}
+
 // ---------------- ループ ----------------
 let last = performance.now();
 let running = false;
+let titleMode = false, titleA = 0.6;
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, (now - last) / 1000);
@@ -338,20 +487,27 @@ function frame(now) {
   tick(dt);
 }
 function tick(dt) {
+  if (titleMode) { titleTick(dt); return; }
   const input = readInput();
   if (G.player && !G.warping) {
     // 押しっぱなしで移動先を更新（Albion式）
-    if (mouseDown && G.player.moveTo && !G.touchMode) { const g = groundPoint(false); if (g) G.player.moveTo = { x: g.x, z: g.z }; }
+    if (mouseDown && G.player.moveTo) { const g = groundPoint(false); if (g) G.player.moveTo = { x: g.x, z: g.z }; }
     const g = groundPoint(false); if (g) { G.aim.x = g.x; G.aim.z = g.z; }
     G.hover = findHover();
-    canvas.style.cursor = G.hover?.kind === 'enemy' ? 'crosshair' : G.hover ? 'pointer' : 'default';
+    canvas.dataset.cur = G.hover?.kind === 'enemy' ? 'enemy' : G.hover ? 'use' : '';
     updateGame(dt, input);
     netSync(dt);
+    ui.setPrompt(G.player.dead ? null : nearestInteract());
+    bossCheck(dt);
   }
   if (G.world) G.world.update(dt, G.t);
-  if (markerT > 0) { markerT -= dt; marker.scale.setScalar(1 + (0.5 - markerT) * 2); marker.material.opacity = markerT * 2; if (markerT <= 0) marker.visible = false; }
+  updateMarkers(dt);
   updateCamera(dt);
-  renderer.render(scene, camera);
+  if (G.world) {
+    G.world.followSun(camFollow.x, camFollow.y, camFollow.z);
+    G.world.setView(camFollow.x, camFollow.y, camFollow.z, pxScale());
+  }
+  render();
   ui.update(dt);
   autosaveT -= dt;
   if (autosaveT <= 0) { autosaveT = 10; writeSave(); }
@@ -359,40 +515,74 @@ function tick(dt) {
 let autosaveT = 10;
 addEventListener('beforeunload', () => { writeSave(); net.leave(); });
 
+// タイトルの後ろで、町をゆっくり空撮する
+function startTitleScene(mapId) {
+  const w = buildWorld(mapId, density(), { shadows: gfx() !== 'low' });
+  G.world = w;
+  scene.add(w.group);
+  scene.fog = new THREE.Fog(w.fog, 90, w.theme.dark ? 420 : 700);
+  titleMode = true;
+  running = true;
+}
+function titleTick(dt) {
+  G.t += dt;
+  titleA += dt * 0.04;
+  const w = G.world;
+  const r = w.R * 0.82;
+  camera.position.set(Math.cos(titleA) * r, 30 + Math.sin(titleA * 0.7) * 4, Math.sin(titleA) * r);
+  camera.lookAt(0, 3, 0);
+  w.update(dt, G.t);
+  w.followSun(0, 0, 0);
+  w.setView(camera.position.x * 0.5, 0, camera.position.z * 0.5, pxScale());
+  render();
+}
+
 // ---------------- 起動 ----------------
 const api = {
   loadMap: (id, opts) => loadMap(id, opts),
   setOnline: (on) => { net.enabled = on; if (G.world) net.join(G.world.id); if (!on) ui.status('オフライン'); },
-  applyQuality: () => applyQuality(),
+  applyQuality: (reload) => { applyQuality(); if (reload && G.world && G.player) loadMap(G.world.id, { via: 'stay' }); },
   targetNearest: () => targetNearest(),
+  interact: () => interactNearest(),
+  zoom: (d) => { camDistT = THREE.MathUtils.clamp(camDistT + d, 12, 46); },
 };
 
 async function boot() {
   onResize();
-  await loadCharTextures();
-  document.getElementById('loading').classList.remove('show');
   ui = createUI(api);
   G.ui = ui;
+  G.flash = (c, a) => ui.flash(c, a);
   const save = loadSave();
-  if (params.has('autostart')) return start({ name: params.get('name') || 'テスト', starter: Number(params.get('char') || 1), online: !params.has('offline') }, save && !params.has('fresh') ? save : null);
+  G.pendingSave = save;
+  applyQuality();
+  // 看板の文字がきれいに描けるよう、フォントを少し待つ
+  try { await Promise.race([document.fonts?.load('800 62px "M PLUS Rounded 1c"'), wait(2500)]); } catch { /* */ }
+  await loadCharTextures((k) => ui.loadingProgress(k));
+  if (params.has('autostart')) {
+    ui.hideLoading();
+    return start({ name: params.get('name') || 'テスト', starter: Number(params.get('char') || 1), online: !params.has('offline') }, save && !params.has('fresh') ? save : null, true);
+  }
+  const ch = save ? charById(save.cur) : null;
+  startTitleScene((ch && TOWNS[ch.country]) || START_MAP);
+  ui.hideLoading();
   showTitle(save, (o) => start(o, save));
 }
-async function start(o, save) {
+async function start(o, save, instant) {
+  audio.unlock();
   if (save) { save.name = o.name; save.settings.online = o.online; G.save = save; }
   else {
-    G.save = newSave(o.name, o.starter);
+    G.save = newSave(o.name, o.starter, G.pendingSave?.settings);
     G.save.settings.online = o.online;
     const ch = charById(o.starter);
     G.save.map = TOWNS[ch?.country] || START_MAP;
   }
   if (params.get('map') && MAPS[params.get('map')]) { G.save.map = params.get('map'); G.save.x = 0; G.save.z = 8; }
   applyQuality();
+  audio.applySettings(G.save.settings);
+  titleMode = false;
   running = true;
-  await loadMap(G.save.map, { via: 'load', instant: true });
-  ui.buildSkillbar();
-  ui.updateHUD();
-  ui.log('天鳥界へようこそ！ 地面をクリックで移動、敵をクリックで攻撃。島の端の橋から隣のマップへ行けます。', '#cfe4ff');
-  ui.log(G.save.settings.keys === 'wasd' ? 'スキル：1・2・3　回復薬：4　Enter：チャット' : 'スキル：Q・W・E　回復薬：1　Enter：チャット', '#cfe4ff');
+  await loadMap(G.save.map, { via: 'load', instant: !!instant });
+  ui.startGame();
   window.__G = G; // デバッグ用
 }
 requestAnimationFrame(frame);
@@ -402,5 +592,5 @@ boot();
 window.__step = (n = 1, dt = 1 / 30) => { for (let i = 0; i < n; i++) tick(dt); };
 window.__pause = () => { running = false; };
 window.__resume = () => { running = true; };
-window.__cam = (d) => { camDist = d; };
+window.__cam = (d) => { camDist = camDistT = d; };
 window.__api = { castSlot, usePotion, loadMap: (id, o) => loadMap(id, o || {}) };

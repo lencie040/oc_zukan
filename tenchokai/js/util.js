@@ -147,17 +147,38 @@ export function seaTexture() {
   });
 }
 
+// 絵文字のバッジ（施設の目印など）
+export function emojiTexture(emoji, ring = '#ffffff') {
+  return canvasTexture('emoji:' + emoji + ring, 128, 128, (g) => {
+    g.translate(64, 64);
+    g.fillStyle = 'rgba(60,40,110,0.25)'; g.beginPath(); g.arc(0, 4, 52, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#ffffff'; g.beginPath(); g.arc(0, 0, 50, 0, Math.PI * 2); g.fill();
+    g.lineWidth = 6; g.strokeStyle = ring; g.stroke();
+    g.font = '64px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(emoji, 0, 4);
+  });
+}
+
 // 文字の看板テクスチャ
 export function signTexture(text, sub, color = '#6aa8ff') {
   return canvasTexture('sign:' + text + sub + color, 512, 200, (g, w, h) => {
-    g.fillStyle = 'rgba(255,255,255,0.95)';
-    roundRect(g, 8, 8, w - 16, h - 16, 40); g.fill();
+    g.fillStyle = 'rgba(50,30,100,0.22)';
+    roundRect(g, 14, 18, w - 28, h - 24, 40); g.fill();
+    g.fillStyle = '#ffffff';
+    roundRect(g, 8, 8, w - 16, h - 22, 40); g.fill();
+    g.save(); g.clip();
+    const gr = g.createLinearGradient(0, 0, 0, h);
+    gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(1, color + '33');
+    g.fillStyle = gr; g.fillRect(0, 0, w, h);
+    g.restore();
+    roundRect(g, 8, 8, w - 16, h - 22, 40);
     g.lineWidth = 10; g.strokeStyle = color; g.stroke();
-    g.fillStyle = '#4a3f7a';
+    g.fillStyle = '#3d3566';
     g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.font = 'bold 64px "M PLUS Rounded 1c", "Hiragino Maru Gothic ProN", sans-serif';
-    g.fillText(text, w / 2, sub ? 78 : h / 2);
-    if (sub) { g.font = 'bold 40px "M PLUS Rounded 1c", sans-serif'; g.fillStyle = color; g.fillText(sub, w / 2, 145); }
+    g.font = '800 62px "M PLUS Rounded 1c", "Hiragino Maru Gothic ProN", sans-serif';
+    g.fillText(text, w / 2, sub ? 72 : (h - 14) / 2);
+    if (sub) { g.font = '800 38px "M PLUS Rounded 1c", "Hiragino Maru Gothic ProN", sans-serif'; g.fillStyle = color; g.fillText(sub, w / 2, 135); }
   });
 }
 
