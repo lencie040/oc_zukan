@@ -271,6 +271,8 @@ export function createUI(api) {
     document.body.dataset.zone = d.zone;
     if (!quiet) {
       ui.banner(d.name, d.zone === 'safe' ? `${d.country}・安全な町` : `${ZONE_LABEL[d.zone]}・Lv${d.lv[0]}-${d.lv[1]}`, zc);
+      if (d.theme === 'moon') ui.log('東の橋は宵星の花畑へ。北の星門では他国の町に移動できます。', '#ffe3ac');
+      if (d.theme === 'lantern') ui.log('北西の灯籠の先に真宵の舞踏宮があります。東の橋の先は赤ゾーンです。', '#ffe3ac');
       if (d.zone === 'red') ui.log('⚠ 赤ゾーン：ここで倒れるとバッグの素材を半分落とします（倉庫の素材は安全）', '#ff8a9c');
       if (d.dungeon) ui.log('🕳 ダンジョン：奥にボスがいます。足もとの赤い予告に気をつけて', '#c9b6ff');
     }
@@ -776,8 +778,11 @@ export function createUI(api) {
       const s = headScreen(e.x, e.y, e.z, e.h + 0.2); if (!s) continue;
       const w = e.boss ? 120 : 62;
       const by = s[1] - 8;
-      hpBar(s[0], by, w, e.boss ? 7 : 5, frac, e._tr, tgt ? '#ff5d73' : '#ff8fa3');
-      if (hov || tgt || e.boss) outlined(`${e.def.name}  Lv${e.lv}`, s[0], by - 3, lvColor(e.lv - p.cs.lv), e.boss ? 14 : 11.5);
+      // 画面上部にボスのHPが出ている間は、頭上には状態異常とターゲットだけを残す。
+      if (G.nearBoss !== e) {
+        hpBar(s[0], by, w, e.boss ? 7 : 5, frac, e._tr, tgt ? '#ff5d73' : '#ff8fa3');
+        if (hov || tgt || e.boss) outlined(`${e.def.name}  Lv${e.lv}`, s[0], by - 3, lvColor(e.lv - p.cs.lv), e.boss ? 14 : 11.5);
+      }
       if (tgt) arrow(s[0], by - (e.boss ? 30 : 26) - Math.abs(Math.sin(T * 5)) * 5, Math.PI / 2, 9, '#ff5d73');
       if (e.blindT > 0) outlined('暗闇 ' + Math.ceil(e.blindT) + '秒', s[0], by + 18, '#eddcff', 12, 900, 4);
       if (stun) {
@@ -1019,7 +1024,7 @@ export function createUI(api) {
         `<h4>倉庫に入っている分</h4>${bank.length ? `<div class="chips">${bank.map(([k, v]) => `<span class="chip">${ITEMS[k].icon} ${v}</span>`).join('')}</div>` : '<p class="empty">なし</p>'}`, kind, keepScroll);
     } else if (kind === 'gate') {
       const here = G.world.def.country;
-      show('星門', `<p class="hint">ほかの惑星の町へひとっ飛び。</p>` + Object.entries(TOWNS).map(([country, mapId]) => {
+      show('星門', `<p class="hint">ほかの国の町へひとっ飛び。</p>` + Object.entries(TOWNS).map(([country, mapId]) => {
         const m = MAPS[mapId];
         return `<div class="row ${country === here ? 'dim' : ''}"><div class="big">🌀</div><div class="grow"><b>${esc(m.name)}</b><br><small>${esc(m.galaxy)} › ${esc(m.system)} › ${esc(m.planet)} › ${esc(country)}</small></div>${country === here ? '<span class="badge">いまここ</span>' : `<button class="btn" data-gate="${mapId}">わたる</button>`}</div>`;
       }).join(''), kind, keepScroll);
@@ -1114,7 +1119,7 @@ export function createUI(api) {
         }
       }
     }
-    return html + '</div><p class="hint">島の端の「橋」を渡ると隣のマップへ。町の「星門」で惑星をわたれます。</p>';
+    return html + '</div><p class="hint">島の端の「橋」を渡ると隣のマップへ。町の「星門」で国を移動できます。</p>';
   }
   function countryGraph(maps, here) {
     const ids = new Set(maps.map(([id]) => id));
@@ -1125,7 +1130,7 @@ export function createUI(api) {
     while (q.length) {
       const id = q.shift(); const m = MAPS[id];
       for (const ex of m.exits || []) if (ids.has(ex.to) && !pos[ex.to]) { pos[ex.to] = [pos[id][0] + DV[ex.dir][0], pos[id][1] + DV[ex.dir][1]]; q.push(ex.to); }
-      for (const po of m.portals || []) if (po.kind === 'dungeon' && ids.has(po.to) && !pos[po.to]) { pos[po.to] = [pos[id][0] - 0.6, pos[id][1] - 0.75]; q.push(po.to); }
+      for (const po of m.portals || []) if (po.kind === 'dungeon' && ids.has(po.to) && !pos[po.to]) { pos[po.to] = [pos[id][0] - 1, pos[id][1] - 1]; q.push(po.to); }
     }
     const xs = Object.values(pos).map((p) => p[0]), ys = Object.values(pos).map((p) => p[1]);
     const minX = Math.min(...xs), minY = Math.min(...ys);
@@ -1145,7 +1150,7 @@ export function createUI(api) {
       svg += `<g>${me ? `<rect x="${cx(id) - 68}" y="${cy(id) - 28}" width="136" height="56" rx="18" fill="none" stroke="${c}" stroke-opacity=".35" stroke-width="6"><animate attributeName="stroke-opacity" values=".15;.5;.15" dur="1.6s" repeatCount="indefinite"/></rect>` : ''}
         <rect x="${cx(id) - 62}" y="${cy(id) - 22}" width="124" height="44" rx="14" fill="${me ? '#fff6d6' : '#ffffff'}" stroke="${c}" stroke-width="${me ? 4 : 2.5}"/>
         <text x="${cx(id)}" y="${cy(id) - 3}" text-anchor="middle" font-size="12.5" font-weight="800" fill="#4a3f7a">${esc(m.name)}</text>
-        <text x="${cx(id)}" y="${cy(id) + 13}" text-anchor="middle" font-size="10.5" font-weight="700" fill="${c}">${m.zone === 'safe' ? '町' : `Lv${m.lv[0]}-${m.lv[1]}`}${m.dungeon ? '・ダンジョン' : ''}${me ? '・いまここ' : ''}</text></g>`;
+        <text x="${cx(id)}" y="${cy(id) + 13}" text-anchor="middle" font-size="10.5" font-weight="700" fill="${c}">${m.zone === 'safe' ? '町' : `Lv${m.lv[0]}-${m.lv[1]}`}${m.dungeon && !me ? '・ダンジョン' : ''}${me ? '・いまここ' : ''}</text></g>`;
     }
     return svg + '</svg>';
   }

@@ -1117,7 +1117,10 @@ function bossAttack(e, tgt, nx, nz) {
   const d = Math.hypot(tgt.x - e.x, tgt.z - e.z);
   if (d < 4 && e.phase % 2 === 0) return { k: 'circle', x: e.x, z: e.z, r: 5.5, dl: 1.1, pw: pw * 1.4 };
   switch (e.phase) {
-    case 0: return { k: 'fan', x: e.x, z: e.z, dx: nx, dz: nz, n: enraged ? 9 : 7, spr: 70, sp: 12, r: 18, pw, dl: 0.5 };
+    case 0:
+      // 仮面公の「拾参時」。時計の目盛りのように13方向へ、等間隔に放つ。
+      if (e.type === 'nox') return { k: 'fan', x: e.x, z: e.z, dx: nx, dz: nz, n: 13, spr: 360 * 12 / 13, sp: enraged ? 12 : 9, r: 18, pw, dl: 0.85 };
+      return { k: 'fan', x: e.x, z: e.z, dx: nx, dz: nz, n: enraged ? 9 : 7, spr: 70, sp: 12, r: 18, pw, dl: 0.5 };
     case 1: {
       // 全員の足元に範囲攻撃
       const ps = playersForAI().filter((q) => Math.hypot(q.x - e.x, q.z - e.z) < 30).map((q) => [q.x, q.z]);

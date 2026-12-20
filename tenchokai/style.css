@@ -133,7 +133,7 @@ body[data-zone="red"] #zone { animation: redzone 2.4s ease-in-out infinite; }
 .tbar span { position: absolute; inset: 0; font-size: 9.5px; line-height: 12px; font-weight: 900; text-align: center; text-shadow: 0 1px 2px #000; }
 #bossbar { position: absolute; top: calc(var(--st) + 60px); left: 50%; width: min(560px, 64vw); transform: translate(-50%, -10px); opacity: 0; transition: opacity .3s, transform .4s var(--ease-back); text-align: center; }
 #bossbar.show { opacity: 1; transform: translate(-50%, 0); }
-.bhead { display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 15px; color: #fff; text-shadow: 0 2px 0 #3d2a6b, 0 0 10px rgba(60, 30, 120, .7); -webkit-text-stroke: .5px #3d2a6b; }
+.bhead { width: fit-content; margin: 0 auto; padding: 2px 12px; background: #261737ed; border-radius: 16px; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 15px; color: #fff; text-shadow: 0 2px 0 #3d2a6b, 0 0 10px rgba(60, 30, 120, .7); }
 .bhead b { font-weight: 900; letter-spacing: .04em; }
 .bb { position: relative; height: 16px; margin-top: 4px; border-radius: 10px; background: rgba(30, 20, 60, .72); border: 2px solid rgba(255, 220, 140, .9); overflow: hidden; box-shadow: 0 4px 18px rgba(255, 93, 115, .35); }
 .bb i { position: absolute; inset: 0 auto 0 0; }

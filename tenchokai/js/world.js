@@ -130,10 +130,156 @@ function plazaTexture(village) {
   });
 }
 
+// レー国の広場と舞踏宮。時計の外周には「拾参時」を示す13個の数字を刻む。
+function clockFace(hall) {
+  return canvasTexture('clock:' + hall, 1536, 1536, (g, w) => {
+    const tau = Math.PI * 2, gold = '#ffdc99', light = hall ? '#fc97aa' : '#b3d8ff';
+    const band = (r, width, color) => {
+      g.strokeStyle = color; g.lineWidth = width;
+      g.beginPath(); g.arc(0, 0, r, 0, tau); g.stroke();
+    };
+    g.translate(w / 2, w / 2);
+    g.fillStyle = hall ? '#432646' : '#292749'; g.fillRect(-768, -768, w, w);
+    g.save(); g.rotate(Math.PI / 4);
+    for (let i = -10; i < 10; i++) for (let j = -10; j < 10; j++) {
+      g.fillStyle = (i + j) % 2 ? (hall ? '#73435f' : '#535489') : (hall ? '#612c53' : '#474575');
+      g.fillRect(i * 110, j * 110, 108, 108);
+    }
+    g.restore();
+    const grad = g.createRadialGradient(0, 0, 0, 0, 0, 585);
+    grad.addColorStop(0, hall ? '#bc4368' : '#796eb6'); grad.addColorStop(1, '#230f3755');
+    g.fillStyle = grad; g.beginPath(); g.arc(0, 0, 585, 0, tau); g.fill();
+    band(669, 158, hall ? '#46213d' : '#282548');
+    for (const r of [180, 196, 465, 566, 590, 737, 757]) band(r, r === 590 ? 10 : 4, gold);
+    band(214, 8, light); band(550, 6, light);
+    for (let i = 0; i < 13; i++) {
+      g.save(); g.rotate(tau * i / 13);
+      g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = 'bold 60px Georgia, serif';
+      g.fillStyle = gold;
+      g.fillText(['XIII','I','II','III','IV','V','VI','VII','VIII','IX','X','XI','XII'][i], 0, -670);
+      g.beginPath(); g.moveTo(0, -530); g.lineTo(20, -492); g.lineTo(0, -454); g.lineTo(-20, -492); g.fill();
+      g.beginPath(); g.moveTo(0, -220); g.bezierCurveTo(-130, -340, -40, -393, 0, -455);
+      g.bezierCurveTo(40, -393, 130, -340, 0, -220); g.closePath();
+      g.strokeStyle = light; g.lineWidth = 4; g.stroke();
+      g.fillStyle = light + '42'; g.fill();
+      g.rotate(tau / 26); g.fillStyle = gold; g.fillRect(-3, -699, 6, 60);
+      g.beginPath(); g.arc(0, -400, 10, 0, tau); g.fill();
+      g.restore();
+    }
+    band(121, 14, gold); band(96, 4, light);
+    g.fillStyle = gold; g.beginPath();
+    for (let i = 0; i < 16; i++) {
+      const a = tau * i / 16, r = i % 2 ? 30 : 85;
+      g.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+    }
+    g.fill();
+  });
+}
+
+// 尖塔や街灯を素材ごとにまとめ、島全体の描画回数を抑える。
+function buildMoonLandmarks(group, def, heightAt, addObstacle, anims) {
+  const solid = [], lamps = [], glows = [];
+  const add = (geo, color, x, y, z, lit = false) =>
+    (lit ? lamps : solid).push({ geo, color, matrix: M(x, heightAt(x, z) + y, z) });
+  const gold = '#ffd58c', ink = '#32274e', rose = '#b34073';
+  const cyl = (x, y, z, r, h, color) => add(new THREE.CylinderGeometry(r, r * 1.04, h, 16), color, x, y, z);
+  const lamp = (x, z, y, size, color) => {
+    add(new THREE.OctahedronGeometry(size).scale(1, 1.56, 1), color, x, y, z, true);
+    glows.push(x, heightAt(x, z) + y, z);
+  };
+  function tower(x, z, h, r) {
+    cyl(x, h / 2 - 0.2, z, r, h + 0.4, '#655589');
+    for (const y of [0.45, h - 0.4]) cyl(x, y, z, r * 1.1, 0.3, gold);
+    add(new THREE.ConeGeometry(r * 1.25, r * 2.5, 16), rose, x, h + r * 1.25, z);
+    lamp(x, z, h + r * 2.5 + 0.4, 0.4, gold);
+    for (let i = 0; i < 8; i++) {
+      const a = i * Math.PI / 4;
+      const window = new THREE.BoxGeometry(r * 0.39, h * 0.34, 0.24).rotateY(a);
+      add(window, '#ffce84', x + r * Math.sin(a), h * 0.64, z + r * Math.cos(a), true);
+    }
+    addObstacle(x, z, r * 1.07);
+  }
+  if (def.theme === 'moon') {
+    for (const side of [-1, 1]) {
+      for (const [x, z, h, r] of [[6,-46,16,3],[13,-44,11,3],[21,-41,8,2.4],
+        [30,-23,6,3],[35,-12,7,3],[27,19,6,3],[17,27,7,3]]) tower(x * side, z, h, r);
+    }
+    tower(0, -48, 21, 3.4);
+    for (const [r, y, h, color] of [[3.45,0.15,0.3,ink],[3.3,0.34,0.1,gold],[3,0.47,0.18,rose],[2.8,0.62,0.16,ink]]) cyl(0,y,0,r,h,color);
+    addObstacle(0, 0, 3.45);
+    // 星空を抱く金の三日月
+    const arc = new THREE.Shape();
+    arc.moveTo(0.85, 2.22);
+    arc.bezierCurveTo(-3.6, 2.84, -3.5, -2.65, 0, -2.35);
+    arc.quadraticCurveTo(1.7, -2.22, 2.23, -0.58);
+    arc.bezierCurveTo(-0.5, -2.68, -2.05, 1.55, 0.85, 2.22);
+    const moon = new THREE.Mesh(new THREE.ExtrudeGeometry(arc, { depth: 0.34, bevelSize: 0.075, bevelThickness: 0.1, bevelSegments: 3 }),
+      toon('#ffd982', { emissive: '#ffab43', emissiveIntensity: 0.5 }));
+    moon.scale.setScalar(0.86); moon.rotation.x = -0.58; moon.position.set(0, 2.56, 0.34); group.add(moon);
+    anims.push(t => { moon.position.y = 2.56 + Math.sin(t * 1.4) * 0.1; });
+    lamp(0.56, -0.05, 2.98, 0.49, '#ff99c6');
+    for (let i = 0; i < 10; i++) {
+      const a = Math.PI * 2 * i / 10;
+      lamp(Math.cos(a) * 2.53, Math.sin(a) * 2.53, 1.01, 0.16, '#ffecaf');
+    }
+  } else if (def.theme === 'ballroom') {
+    for (const side of [-1, 1]) {
+      for (let z = -33; z <= 30; z += 9) {
+        const x = side * 20;
+        cyl(x, 3.7, z, 0.9, 7.4, ink);
+        for (const y of [0.4, 6.9]) cyl(x, y, z, 1.18, 0.56, gold);
+        lamp(x, z, 8.4, 0.73, '#ff9bad');
+        addObstacle(x, z, 1.2);
+      }
+    }
+    const floor = new THREE.Mesh(new THREE.CircleGeometry(19, 100), new THREE.MeshBasicMaterial({ map: clockFace(true) }));
+    floor.rotation.x = -Math.PI / 2; floor.position.set(0, 0.09, -17); group.add(floor);
+    const rug = new THREE.Mesh(new THREE.PlaneGeometry(8, 36), new THREE.MeshBasicMaterial({ map: canvasTexture('carpet', 256, 512, g => {
+      g.fillStyle = '#862a53'; g.fillRect(0, 0, 256, 512);
+      g.fillStyle = gold;
+      for (const x of [6, 18, 235, 247]) g.fillRect(x, 0, 3, 512);
+      for (let y = 32; y < 512; y += 64) {
+        g.beginPath(); g.moveTo(128,y-18); g.lineTo(137,y); g.lineTo(128,y+18); g.lineTo(119,y); g.fill();
+      }
+    }) }));
+    rug.rotation.x = -Math.PI / 2; rug.position.set(0, 0.07, 18); group.add(rug);
+  } else if (def.theme === 'lantern') {
+    // 森の中央から北西の舞踏宮へ、灯籠を道しるべに並べる。
+    for (let i = 0; i <= 6; i++) for (const side of [-1, 1]) {
+      const x = -6 * i - 4 + side * 2.8, z = -6 * i - 4 - side * 2.8;
+      cyl(x, 0.76, z, 0.17, 1.65, ink);
+      cyl(x, 1.55, z, 0.53, 0.16, gold);
+      lamp(x, z, 2.13, 0.44, '#ffc671');
+      add(new THREE.ConeGeometry(0.76, 0.6, 6), ink, x, 2.97, z);
+      addObstacle(x, z, 0.34);
+    }
+  } else if (def.theme === 'scarlet') {
+    for (let i = 0; i < 10; i++) {
+      const a = Math.PI * 2 * (i + 0.28) / 10;
+      const x = Math.cos(a) * 13, z = Math.sin(a) * 13;
+      const h = 3.3 + i % 3;
+      add(new THREE.CylinderGeometry(0.48, 1.15, h, 5), ink, x, h / 2, z);
+      cyl(x, h, z, 0.7, 0.25, gold);
+      lamp(x, z, h + 1.55, 0.87, '#ff5476');
+      addObstacle(x, z, 1.05);
+    }
+  }
+  if (solid.length) group.add(new THREE.Mesh(merge(solid), toon('#ffffff', { vertexColors: true })));
+  if (lamps.length) {
+    group.add(new THREE.Mesh(merge(lamps), new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(1.6, 1.4, 1.4) })));
+    const points = new THREE.BufferGeometry();
+    points.setAttribute('position', new THREE.Float32BufferAttribute(glows, 3));
+    group.add(new THREE.Points(points, new THREE.PointsMaterial({ color: '#ffad79', map: glowTexture(), size: 7, transparent: true, depthWrite: false, opacity: 0.63, blending: THREE.AdditiveBlending })));
+  }
+}
+
 export function buildWorld(mapId, quality = 1, opts = {}) {
   const useShadows = opts.shadows !== false;
   const def = MAPS[mapId];
   const th = THEMES[def.theme];
+  const isRay = def.country === 'レー国';
+  // レー国では木・岩を避けて敵や採取物を配置する。画質を変えても当たり判定を共通にする。
+  const density = isRay ? 1 : (0.5 + quality * 0.5);
   const rng = mulberry32(def.seed);
   const noise = makeNoise(def.seed);
   const R = def.radius;
@@ -265,7 +411,7 @@ export function buildWorld(mapId, quality = 1, opts = {}) {
   // 町の広場：石だたみの円盤（地面に少しだけ浮かせて置く）
   if (def.town) {
     const pg = new THREE.CircleGeometry(14.5, 128);
-    const pm = new THREE.MeshLambertMaterial({ map: plazaTexture(def.town === 'village') });
+    const pm = new THREE.MeshLambertMaterial({ map: def.town === 'moon' ? clockFace(false) : plazaTexture(def.town === 'village') });
     const plaza = new THREE.Mesh(pg, pm);
     plaza.rotation.x = -Math.PI / 2; plaza.position.y = islandHeight(0, 0) + 0.04; plaza.receiveShadow = true;
     group.add(plaza); disposables.push(pg, pm);
@@ -360,9 +506,12 @@ export function buildWorld(mapId, quality = 1, opts = {}) {
     return true;
   }
 
+  if (def.town === 'moon') keepOut.push({ x: 0, z: -45, r: 24 });
+  if (def.theme === 'ballroom') keepOut.push({ x: 0, z: -17, r: 23 });
+
   // ---- 木 ----
   const treeKind = th.tree;
-  const nTrees = Math.round((R * R / 120) * (def.treeDensity || 1) * (def.town ? 0.35 : 1) * (0.5 + quality * 0.5));
+  const nTrees = Math.round((R * R / 120) * (def.treeDensity ?? 1) * (def.town ? 0.35 : 1) * density);
   const trees = [];
   for (let tries = 0; trees.length < nTrees && tries < nTrees * 30; tries++) {
     const a = rng() * Math.PI * 2, r = Math.sqrt(rng()) * R;
@@ -387,7 +536,7 @@ export function buildWorld(mapId, quality = 1, opts = {}) {
     const geo = treeGeometry(treeKind, th);
     const cave = def.theme.startsWith('cave');
     const mat = toon(0xffffff, { vertexColors: true, ...(cave ? { emissive: 0x2a2060 } : {}) });
-    if (!cave && treeKind !== 'ice') addSway(mat, 0.035, 1.6);
+    if (!cave && treeKind !== 'ice' && treeKind !== 'spire') addSway(mat, 0.035, 1.6);
     const inst = shadowed(new THREE.InstancedMesh(geo, mat, trees.length));
     const dummy = new THREE.Object3D();
     trees.forEach((t, i) => {
@@ -432,8 +581,8 @@ export function buildWorld(mapId, quality = 1, opts = {}) {
   }
 
   // ---- 岩・花 ----
-  {
-    const nR = Math.round(R * R / 500 * (0.5 + quality * 0.5));
+  if (def.theme !== 'ballroom') {
+    const nR = Math.round(R * R / 500 * density);
     const rock = new THREE.DodecahedronGeometry(1, 0);
     const mr = toon(th.rock, { flatShading: true });
     const ir = shadowed(new THREE.InstancedMesh(rock, mr, Math.max(1, nR)));
@@ -462,13 +611,13 @@ export function buildWorld(mapId, quality = 1, opts = {}) {
       cc.set(th.flowers[Math.floor(rng() * th.flowers.length)]); fc.push(cc.r, cc.g, cc.b);
     }
     // 進路を空けながら道の両脇に花の群生を作る。配置判定や敵の出現位置には影響しない。
-    if (!th.dark && def.theme !== 'glacier') {
+    if ((!th.dark && def.theme !== 'glacier') || def.theme === 'dusk' || def.theme === 'lantern') {
       const fr = mulberry32(def.seed + 98);
-      for (let i = 0; i < R * R * 0.14 * quality; i++) {
+      for (let i = 0; i < R * R * (def.theme === 'dusk' ? 0.4 : 0.14) * quality; i++) {
         const x = (fr() * 2 - 1) * R, z = (fr() * 2 - 1) * R;
         if (Math.hypot(x, z) > R - 6 || (def.town && Math.hypot(x, z) < 16)) continue;
         const d = pathDist(x, z);
-        if (d < 3 || (d > 7 && fr() > 0.25)) continue;
+        if (d < 3 || (d > 7 && fr() > (def.theme === 'dusk' ? 0.68 : 0.25))) continue;
         cc.set(th.flowers[Math.floor(fr() * th.flowers.length)]);
         for (let j = 0; j < 5; j++) {
           const a = j * 2.4, radius = 0.25 * j;
@@ -480,12 +629,12 @@ export function buildWorld(mapId, quality = 1, opts = {}) {
     const fgeo = new THREE.BufferGeometry();
     fgeo.setAttribute('position', new THREE.Float32BufferAttribute(fp, 3));
     fgeo.setAttribute('color', new THREE.Float32BufferAttribute(fc, 3));
-    const fmat = new THREE.PointsMaterial({ size: 1.12, map: flowerTexture(), vertexColors: true, transparent: true, alphaTest: 0.4, depthWrite: true });
+    const fmat = new THREE.PointsMaterial({ size: def.theme === 'dusk' ? 1.6 : 1.12, map: flowerTexture(), vertexColors: true, transparent: true, alphaTest: 0.4, depthWrite: true });
     group.add(new THREE.Points(fgeo, fmat)); disposables.push(fgeo, fmat);
   }
 
   // ---- 草のふさ（風でそよぐ） ----
-  if (!th.dark && def.theme !== 'glacier') {
+  if ((!th.dark && def.theme !== 'glacier') || def.theme === 'dusk' || def.theme === 'lantern') {
     const gr = mulberry32(def.seed + 31);
     const nG = Math.round(R * R * 0.42 * quality * (def.town ? 0.35 : 1));
     const list = [];
@@ -569,6 +718,7 @@ export function buildWorld(mapId, quality = 1, opts = {}) {
   }
 
   // ---- 町の建物 ----
+  if (isRay) buildMoonLandmarks(group, def, heightAt, addObstacle, anims);
   if (def.town === 'castle') buildCastleTown(group, rng, heightAt, addObstacle, freeSpot, anims);
   if (def.town === 'village') buildVillage(group, rng, heightAt, addObstacle, freeSpot, disposables, th);
   if (def.town) {
@@ -639,7 +789,7 @@ export function buildWorld(mapId, quality = 1, opts = {}) {
     }), transparent: true, opacity: 0.85, side: THREE.DoubleSide }));
     swirl.position.y = 3.8; g.add(swirl);
     anims.push((t) => { swirl.rotation.z = -t * 0.8; ring.rotation.z = t * 0.2; });
-    const sign = new THREE.Sprite(new THREE.SpriteMaterial({ map: signTexture('星門', '惑星をわたる', '#c9b6ff'), depthWrite: false }));
+    const sign = new THREE.Sprite(new THREE.SpriteMaterial({ map: signTexture('星門', 'ほかの国へ', '#c9b6ff'), depthWrite: false }));
     sign.position.set(0, 8.2, 0); sign.scale.set(4.2, 1.64, 1); g.add(sign);
     group.add(g);
     addObstacle(x - 3, z, 0.7); addObstacle(x + 3, z, 0.7);
@@ -688,7 +838,9 @@ export function buildWorld(mapId, quality = 1, opts = {}) {
         for (let t = 0; t < 60; t++) {
           const a = nr() * 6.28, r = (0.15 + Math.sqrt(nr()) * 0.85) * R;
           x = Math.cos(a) * r; z = Math.sin(a) * r;
-          if (freeSpot(x, z, 5, 2.5)) break;
+          if (!freeSpot(x, z, 5, 2.5)) continue;
+          if (isRay && obstacles.some(o => Math.hypot(o.x - x, o.z - z) < o.r + 1.6)) continue;
+          break;
         }
         const mesh = nodeMesh(nd);
         mesh.position.set(x, heightAt(x, z), z);
@@ -718,6 +870,8 @@ export function buildWorld(mapId, quality = 1, opts = {}) {
           let ok = walkable(x, z) && Math.hypot(x, z) > 14;
           for (const ex of exits) if ((x - ex.inner.x) ** 2 + (z - ex.inner.z) ** 2 < 22 * 22) ok = false;
           for (const p of portals) if ((x - p.x) ** 2 + (z - p.z) ** 2 < 14 * 14 && p.kind === 'exit') ok = false;
+          if (isRay && obstacles.some(o => Math.hypot(o.x - x, o.z - z) < o.r + 1.3)) ok = false;
+          if (isRay && def.boss && Math.hypot(x - def.boss.x, z - def.boss.z) < 18) ok = false;
           if (ok) break;
         }
         const lv = grp.lv[0] + Math.floor(sr() * (grp.lv[1] - grp.lv[0] + 1));
@@ -900,7 +1054,13 @@ export function buildWorld(mapId, quality = 1, opts = {}) {
 // ---------------------------------------------------------------------
 //  天気のつぶつぶ。位置の計算は全部GPUでやる（箱の中をぐるぐる回り続ける）
 // ---------------------------------------------------------------------
+const fireflies = (c1, c2) => ({ shape: 0, n: 240, size: 0.43, vel: [0.08, 0.48, 0.06], sway: 1.1, c1, c2, glow: 1.8, box: [64, 16, 64], lift: 3, add: true, twinkle: 1 });
 const WEATHER = {
+  moon: [fireflies('#ffd185', '#ffbfea')],
+  dusk: [fireflies('#ffbeea', '#ffeabc'), { shape: 1, n: 130, size: 0.42, vel: [1, -0.86, 0.52], sway: 0.9, c1: '#f7b4ff', c2: '#ffd4c0', box: [70, 27, 70], lift: 6 }],
+  lantern: [fireflies('#81ffe1', '#ffcf77')],
+  scarlet: [fireflies('#ff6666', '#ffa257')],
+  ballroom: [fireflies('#ffc294', '#ff98b9')],
   hanyo: [
     { shape: 1, n: 150, size: 0.5, vel: [1.3, -1.1, 0.7], sway: 0.9, c1: '#ffc4dd', c2: '#ffffff', box: [80, 34, 80], lift: 6 },
     { shape: 0, n: 70, size: 0.32, vel: [0.25, 0.35, 0.1], sway: 0.7, c1: '#fff6c8', c2: '#ffffff', glow: 1.5, box: [70, 20, 70], lift: 2, add: true },
@@ -1077,7 +1237,19 @@ function flowerTexture() {
 function treeGeometry(kind, th) {
   const trunkC = '#b59a8a';
   const parts = [];
-  if (kind === 'puff') {
+  if (kind === 'willow') {
+    parts.push({ geo: new THREE.CylinderGeometry(0.19, 0.4, 3.4, 7), color: '#84567e', matrix: M(0, 1.7, 0) });
+    for (let i = 0; i < 7; i++) {
+      const a = i * Math.PI * 2 / 7;
+      parts.push({ geo: new THREE.IcosahedronGeometry(1, 1), color: i % 2 ? '#f5ffee' : '#b4ddd8',
+        matrix: M(Math.cos(a) * 1.18, 3 + i % 3 * 0.4, Math.sin(a) * 1.18, 0.72, 1.45, 0.72) });
+    }
+    parts.push({ geo: new THREE.IcosahedronGeometry(1.5, 1), color: '#ffffff', matrix: M(0, 4.35, 0) });
+  } else if (kind === 'spire') {
+    parts.push({ geo: new THREE.CylinderGeometry(0.49, 0.98, 3.8, 6), color: '#795d93', matrix: M(0, 1.9, 0) });
+    parts.push({ geo: new THREE.ConeGeometry(0.85, 2.4, 6), color: '#ffccdb', matrix: M(0, 5, 0) });
+    for (const y of [0.55, 3.6]) parts.push({ geo: new THREE.CylinderGeometry(1, 1, 0.28, 6), color: '#ffe897', matrix: M(0, y, 0) });
+  } else if (kind === 'puff') {
     parts.push({ geo: new THREE.CylinderGeometry(0.25, 0.35, 2.4, 6), color: trunkC, matrix: M(0, 1.2, 0) });
     for (const [x, y, z, s] of [[0, 3.2, 0, 1.6], [0.9, 2.7, 0.3, 1.1], [-0.8, 2.8, -0.2, 1.15], [0.1, 4.1, 0.2, 1.0]]) parts.push({ geo: new THREE.IcosahedronGeometry(1, 1), color: '#ffffff', matrix: M(x, y, z, s, s * 0.9, s) });
   } else if (kind === 'star') {

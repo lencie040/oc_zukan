@@ -208,7 +208,11 @@ export const ENEMIES = {
   happara:   { name: 'はっぱら',   el: ['草'],       look: 'leaf',   color: '#6fd39b', accent: '#c7ff9a', size: 1.1, hp: 1.0, atk: 1.1, spd: 2.6, ai: 'shot',  range: 9,   aggro: 11, exp: 1.4, drops: { herb: 0.4, jade: 0.15 } },
   raicho:    { name: 'らいちょう', el: ['電', '飛'], look: 'bird',   color: '#fff3a6', accent: '#7aa8ff', size: 1.3, hp: 1.2, atk: 1.3, spd: 3.4, ai: 'line',  range: 10,  aggro: 12, exp: 1.8, drops: { thunder: 0.4 } },
   shogolem:  { name: 'しょうゴーレム', el: ['草', '電'], look: 'golem', color: '#7fe3b8', accent: '#3fbf8a', size: 1.8, hp: 2.6, atk: 1.5, spd: 1.7, ai: 'lob', range: 3.5, aggro: 9, exp: 2.4, drops: { jade: 0.6, thunder: 0.2 } },
+  yoibane: { name: 'よいばね', el: ['飛'], look: 'moth', color: '#b099ff', accent: '#fff1a7', size: 1.1, hp: 0.9, atk: 0.9, spd: 2.8, ai: 'shot', range: 7, aggro: 10, exp: 1, drops: { cotton: 0.4, starshard: 0.12 } },
+  tomoribi: { name: 'ともりび', el: ['光'], look: 'lantern', color: '#ff986e', accent: '#fff3a0', size: 1.25, hp: 1.3, atk: 1.15, spd: 2.2, ai: 'lob', range: 8, aggro: 11, exp: 1.45, drops: { starshard: 0.35, herb: 0.25 } },
+  akabane: { name: 'あかばね', el: ['火', '飛'], look: 'moth', color: '#fb567c', accent: '#ffd593', size: 1.6, hp: 1.8, atk: 1.45, spd: 3.4, ai: 'line', range: 9, aggro: 12, exp: 1.9, drops: { thunder: 0.3, starshard: 0.3 } },
   // ボス
+  nox: { name: '仮面公ノクス', el: ['飛', '闇'], look: 'moth', color: '#7533ac', accent: '#ffbf83', size: 4.6, hp: 15, atk: 1.55, spd: 2.3, ai: 'boss', range: 12, aggro: 16, exp: 33, boss: true, drops: { bond: 1, starshard: 1, thunder: 0.7 }, summon: 'yoibane' },
   oogumo:    { name: 'おおぐもドリ', el: ['飛', '氷'], look: 'bird', color: '#ffffff', accent: '#9fd2ff', size: 4.2, hp: 14, atk: 1.6, spd: 3.0, ai: 'boss', range: 12, aggro: 16, exp: 25, boss: true, drops: { bond: 1, starshard: 1, ice: 1 }, summon: 'kumopoko' },
   raishoking:{ name: '雷晶キング', el: ['電', '草'], look: 'golem', color: '#9ff0c8', accent: '#ffd93b', size: 4.8, hp: 16, atk: 1.9, spd: 2.4, ai: 'boss', range: 12, aggro: 16, exp: 40, boss: true, drops: { bond: 1, jade: 1, thunder: 1 }, summon: 'denden' },
 };
@@ -216,7 +220,19 @@ export const ENEMIES = {
 // ---------------------------------------------------------------------
 //  見た目のテーマ（イラストのパステル感に合わせた配色）
 // ---------------------------------------------------------------------
+const moonlight = {
+  ground: ['#6761a9', '#ac86ca'], path: '#dec0bd', cliff: ['#8274ae', '#393668'],
+  sky: ['#242158', '#ef97b5'], fog: '#7571b4', sea: '#685895', seaShade: '#352753', light: '#ffe1da',
+  tree: 'puff', treeColors: ['#e890b9', '#bd8bdd', '#8c97ee'], flowers: ['#ffc0dc', '#ffe3a3', '#cfbfff'],
+  rock: '#9783bf', dark: true,
+};
+
 export const THEMES = {
+  moon: { ...moonlight, tree: 'star' },
+  dusk: { ...moonlight, ground: ['#586baf', '#ce89bd'], path: '#ffdeb9' },
+  lantern: { ...moonlight, ground: ['#2c697d', '#75afa3'], sky: ['#13294e', '#89c5ba'], fog: '#528598', path: '#b9b29d', tree: 'willow', treeColors: ['#59c8bb', '#6198ce', '#5cafa1'], flowers: ['#fff1b4', '#91fff2'] },
+  scarlet: { ...moonlight, ground: ['#793553', '#d66488'], cliff: ['#ac607a', '#421844'], sky: ['#45183e', '#ff8978'], fog: '#af5878', sea: '#a63864', light: '#ffb998', tree: 'spire', treeColors: ['#8e335b', '#632e59', '#923d6d'], rock: '#884f78' },
+  ballroom: { ...moonlight, ground: ['#402955', '#703971'], path: '#d76886', tree: 'spire', treeColors: ['#785989', '#664561', '#64458d'] },
   hanyo:   { ground: ['#a6de98', '#d9f2b2'], path: '#f6e6c6', cliff: ['#b8a8dc', '#8a7bbf'], sky: ['#7fbaff', '#ffe6f3'], fog: '#e9f0ff', sea: '#ffffff', seaShade: '#c7dcff', light: '#fff4e6', tree: 'puff', treeColors: ['#ffffff', '#ffd9ec', '#d8ecff'], flowers: ['#ffb3d1', '#fff2a8', '#c9b6ff', '#ffffff'], rock: '#c9bfe6' },
   forest:  { ground: ['#8fd1a0', '#bfe6b0'], path: '#e8d7b6', cliff: ['#8f86c4', '#5f5799'], sky: ['#6f7fe0', '#ffd6ea'], fog: '#d8dcff', sea: '#eef0ff', seaShade: '#a9b2f0', light: '#ffe9f4', tree: 'star', treeColors: ['#4fb7a0', '#3f9fa8', '#6fcfa8'], flowers: ['#fff2a8', '#c9b6ff', '#9fe7ff'], rock: '#a9a1d6' },
   glacier: { ground: ['#bcdcf5', '#e6f3fd'], path: '#a9c8e6', cliff: ['#9fc6ea', '#6f97c4'], sky: ['#7cc4ff', '#eaf6ff'], fog: '#e2f1ff', sea: '#f4faff', seaShade: '#bfe2ff', light: '#f4f8ff', tree: 'ice', treeColors: ['#bfe9ff', '#e6f6ff', '#9fd8ff'], flowers: ['#bfe9ff', '#ffffff'], rock: '#cfe6fa' },
@@ -232,6 +248,8 @@ export const THEMES = {
 //  exits: 端っこの「壁がない道」。dir は e/s/w/n（画面の右/下/左/上）
 //  ※行き先のマップにも、こちらへ戻る出口を必ず書いてください
 // ---------------------------------------------------------------------
+const ray = { country: 'レー国', planet: 'ハニョ星', system: 'ハニョ星系', galaxy: 'ハニョ銀河' };
+
 export const MAPS = {
   fl_town: {
     name: 'フルリーア王都', country: 'フルリーア国', planet: 'ハニョ星', system: 'ハニョ星系', galaxy: 'ハニョ銀河',
@@ -275,6 +293,43 @@ export const MAPS = {
     boss: { type: 'oogumo', x: 0, z: -30, lv: 10, respawn: 150 },
     nodes: [],
   },
+  ray_capital: {
+    ...ray, name: '月影の王都レー', zone: 'safe', lv: [1, 1], theme: 'moon', radius: 62, seed: 1010,
+    town: 'moon', hills: 0.5, gate: { x: 0, z: -31 },
+    exits: [{ dir: 'e', to: 'ray_garden' }],
+    npcs: [
+      { kind: 'chara', x: -15, z: -10 }, { kind: 'craft', x: 15, z: -10 },
+      { kind: 'shop', x: -15, z: 13 }, { kind: 'bank', x: 15, z: 13 },
+    ],
+    spawns: [], nodes: [],
+  },
+  ray_garden: {
+    ...ray, name: '宵星の花畑', zone: 'blue', lv: [1, 5], theme: 'dusk', radius: 84, seed: 1111, hills: 1.2,
+    exits: [{ dir: 'w', to: 'ray_capital' }, { dir: 'n', to: 'ray_woods' }],
+    spawns: [{ type: 'yoibane', n: 10, lv: [1, 4] }, { type: 'hoshimushi', n: 7, lv: [1, 3] }, { type: 'kotorin', n: 4, lv: [3, 5] }],
+    nodes: [{ type: 'cotton', n: 12 }, { type: 'herb', n: 14 }, { type: 'stone', n: 10 }],
+  },
+  ray_woods: {
+    ...ray, name: '灯籠の森', zone: 'yellow', lv: [5, 10], theme: 'lantern', radius: 94, seed: 1212, hills: 1.7, treeDensity: 1.6,
+    exits: [{ dir: 's', to: 'ray_garden' }, { dir: 'e', to: 'ray_spires' }],
+    portals: [{ kind: 'dungeon', x: -44, z: -45, to: 'ray_hall', label: '真宵の舞踏宮' }],
+    spawns: [{ type: 'tomoribi', n: 10, lv: [6, 10] }, { type: 'yoibane', n: 8, lv: [5, 7] }, { type: 'nemutake', n: 6, lv: [6, 9] }],
+    nodes: [{ type: 'wood', n: 14 }, { type: 'jade', n: 9 }, { type: 'herb', n: 7 }],
+  },
+  ray_spires: {
+    ...ray, name: '紅月の尖塔群', zone: 'red', lv: [10, 16], theme: 'scarlet', radius: 97, seed: 1313, hills: 2.4,
+    exits: [{ dir: 'w', to: 'ray_woods' }],
+    spawns: [{ type: 'akabane', n: 11, lv: [11, 16] }, { type: 'shogolem', n: 8, lv: [10, 14] }, { type: 'tomoribi', n: 6, lv: [10, 13] }],
+    nodes: [{ type: 'ice', n: 12 }, { type: 'jade', n: 10 }, { type: 'stone', n: 5 }],
+  },
+  ray_hall: {
+    ...ray, name: '真宵の舞踏宮', zone: 'yellow', lv: [10, 13], theme: 'ballroom', radius: 52, seed: 1414,
+    dungeon: true, hills: 0, treeDensity: 0, exits: [],
+    portals: [{ kind: 'exit', x: 0, z: 37, to: 'ray_woods', label: '灯籠の森へ' }],
+    spawns: [{ type: 'tomoribi', n: 5, lv: [10, 12] }, { type: 'yoibane', n: 6, lv: [10, 11] }],
+    boss: { type: 'nox', x: 0, z: -17, lv: 13, respawn: 165 },
+    nodes: [],
+  },
   bb_village: {
     name: 'バボ村', country: 'バボ国', planet: 'クロネ星', system: 'クロネ星系', galaxy: 'ハニョ銀河',
     zone: 'safe', lv: [1, 1], theme: 'kurone', radius: 62, seed: 606, town: 'village', hills: 0.6,
@@ -313,5 +368,5 @@ export const MAPS = {
 };
 
 // 国ごとの町（倒れたときの戻り先・星門の行き先）
-export const TOWNS = { 'フルリーア国': 'fl_town', 'バボ国': 'bb_village' };
+export const TOWNS = { 'フルリーア国': 'fl_town', 'レー国': 'ray_capital', 'バボ国': 'bb_village' };
 export const START_MAP = 'fl_town';

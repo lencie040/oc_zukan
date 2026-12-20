@@ -49,6 +49,48 @@ function feet(g, x, y, gap, c = '#eef0ff') {
 }
 
 const DRAW = {
+  moth(g, d) {
+    const gold = d.accent;
+    for (const side of [-1, 1]) {
+      g.save(); g.translate(128, 153); g.scale(side, 1);
+      g.strokeStyle = LINE; g.lineWidth = 4; g.lineJoin = 'round';
+      g.beginPath(); g.moveTo(18, 1);
+      g.bezierCurveTo(57, -75, 114, -99, 119, -77);
+      g.quadraticCurveTo(121, -15, 82, 0);
+      g.bezierCurveTo(128, 32, 74, 96, 28, 47);
+      g.closePath(); g.fillStyle = grad(g, 70, -18, 100, d.color, '#392759'); g.fill(); g.stroke();
+      g.strokeStyle = gold; g.lineWidth = 3; g.beginPath();
+      g.moveTo(36, -5); g.quadraticCurveTo(100, -14, 107, -71); g.stroke();
+      circle(g, 72, 26, 15, gold); circle(g, 72, 26, 9, d.color, false);
+      g.fillStyle = gold; g.beginPath(); g.moveTo(78, -55); g.lineTo(84, -42); g.lineTo(93, -40); g.lineTo(77, -29); g.lineTo(67, -38); g.fill();
+      g.strokeStyle = LINE; g.beginPath(); g.moveTo(15, -38); g.quadraticCurveTo(15, -82, 42, -85); g.stroke();
+      circle(g, 42, -85, 6, gold);
+      g.restore();
+    }
+    feet(g, 128, 240, 19, gold);
+    circle(g, 128, 193, 43, grad(g, 128, 188, 47, d.color, '#403166'));
+    circle(g, 128, 145, 58, grad(g, 128, 138, 62, '#fff3eb', d.color));
+    if (d.boss) {
+      g.beginPath(); g.moveTo(70, 116); g.quadraticCurveTo(126, 145, 186, 116);
+      g.quadraticCurveTo(180, 184, 128, 169); g.quadraticCurveTo(75, 184, 70, 116);
+      g.fillStyle = '#332349'; g.fill(); g.strokeStyle = gold; g.lineWidth = 4; g.stroke();
+      for (const x of [104, 152]) circle(g, x, 148, 10, gold, false);
+    } else { eyes(g, 128, 145, 23, 10); blush(g, 128, 164, 34); }
+    circle(g, 128, 201, 11, gold);
+  },
+  lantern(g, d) {
+    const c = d.accent;
+    g.strokeStyle = LINE; g.lineWidth = 6;
+    g.beginPath(); g.arc(128, 72, 28, Math.PI, 2 * Math.PI); g.stroke();
+    circle(g, 128, 144, 79, grad(g, 128, 166, 83, '#fffacc', d.color));
+    for (const y of [72, 215]) {
+      g.beginPath(); g.roundRect(83, y - 9, 90, 18, 9); g.fillStyle = '#654976'; g.fill(); g.stroke();
+      circle(g, 128, y, 8, c);
+    }
+    for (const x of [63, 193]) circle(g, x, 177, 14, c);
+    eyes(g, 128, 135, 28, 12); blush(g, 128, 158, 43);
+    circle(g, 128, 241, 11, c);
+  },
   cloud(g, d) {
     feet(g, 100, 236, 0); feet(g, 156, 236, 0);
     const parts = [[128, 150, 70], [72, 170, 44], [184, 170, 44], [96, 120, 42], [160, 118, 46]];
