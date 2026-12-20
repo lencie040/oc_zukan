@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>天鳥界オンライン | オリキャラ図鑑</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script src="lib/peerjs.min.js"></script>
+</head>
+<body>
+<canvas id="view"></canvas>
+<canvas id="overlay"></canvas>
+
+<!-- HUD -->
+<div id="hud">
+  <div id="pframe">
+    <div class="pimg"><img id="pf-img" alt=""></div>
+    <div class="pinfo">
+      <div class="prow"><b id="pf-name"></b><span id="pf-lv"></span><span id="pf-els"></span></div>
+      <div class="barbox hp"><i id="hp-fill"></i><span id="hp-txt"></span></div>
+      <div class="barbox en"><i id="en-fill"></i><span id="en-txt"></span></div>
+      <div class="barbox exp"><i id="exp-fill"></i></div>
+      <div class="prow small"><span>🪙 <b id="silver">0</b></span><span id="buffs"></span></div>
+    </div>
+  </div>
+
+  <div id="zone">
+    <span id="zone-badge"></span>
+    <div><b id="zone-name"></b><small id="zone-sub"></small></div>
+  </div>
+
+  <div id="mapbox">
+    <canvas id="minimap" width="180" height="180"></canvas>
+    <div id="netline"><span id="netstatus">…</span> <span id="players"></span></div>
+  </div>
+
+  <div id="target"><div class="tn"></div><div class="tels"></div><div class="tbar"><i class="tfill"></i><span class="thp"></span></div></div>
+
+  <div id="bottom">
+    <div id="passive"></div>
+    <div id="skillbar"></div>
+  </div>
+
+  <div id="logwrap">
+    <div id="log"></div>
+    <input id="chatinput" maxlength="80" placeholder="チャット（Enterで送信）" autocomplete="off">
+  </div>
+
+  <div id="menu">
+    <button data-p="chara" title="キャラ (C)">👤<span>キャラ</span></button>
+    <button data-p="bag" title="バッグ (B)">🎒<span>バッグ</span></button>
+    <button data-p="map" title="マップ (M)">🗺️<span>マップ</span></button>
+    <button data-p="settings" title="せってい">⚙️<span>せってい</span></button>
+  </div>
+
+  <div id="skillname"></div>
+  <div id="toast"></div>
+  <div id="banner"></div>
+</div>
+
+<div id="panel">
+  <div class="phead"><b id="panel-title"></b><button id="panel-close">✕</button></div>
+  <div id="panel-body"></div>
+</div>
+
+<div id="death"><div class="dbox"><div class="dt">たおれてしまった…</div><div class="lost"></div><button>町で復活する</button></div></div>
+<div id="fade"></div>
+
+<div id="title">
+  <div class="tbox">
+    <div class="logo"><small>TENCHOKAI ONLINE</small><h1>天鳥界オンライン</h1><p>ハニョ銀河の空に浮かぶ島々を、オリキャラでめぐる箱庭MMO</p></div>
+    <p id="title-sub"></p>
+    <div id="starter-label"></div>
+    <div id="starter"></div>
+    <label class="tl">なまえ <input id="title-name" maxlength="12" placeholder="たびびと"></label>
+    <label class="tl chk"><input type="checkbox" id="title-online" checked> オンラインで遊ぶ（同じマップの人と会える）</label>
+    <button id="title-start">冒険をはじめる</button>
+    <p class="tiny"><a href="../">オリキャラ図鑑に戻る</a></p>
+  </div>
+</div>
+
+<div id="loading" class="show"><div>読み込み中…</div></div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

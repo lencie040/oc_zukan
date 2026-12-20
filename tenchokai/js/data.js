@@ -1,0 +1,290 @@
+// =====================================================================
+//  天鳥界オンライン — ゲームデータ
+//  スプレッドシート「天鳥界」のキャラ情報はここに書き写してあります。
+//  キャラを増やすときは CHARACTERS に1件足して、
+//  イラストを リポジトリの「天鳥界/」フォルダ に「0003.png」のように置くだけでOK。
+//  kit（スキルの動き）を書かなければ、属性とステータスから自動で作られます。
+// =====================================================================
+
+// イラスト置き場（このフォルダから見た相対パス）
+export const IMG_BASE = '../天鳥界/';
+
+export const RANKS = ['E', 'D', 'C', 'B', 'A', 'S', 'SS', 'SSS'];
+
+// ---------------------------------------------------------------------
+//  属性（まだ出てきていない属性も、今後のために用意）
+// ---------------------------------------------------------------------
+export const ELEMENTS = {
+  氷: { color: '#7cc8ff', trait: '攻撃が当たると相手を1.5秒スロー(25%)' },
+  飛: { color: '#c9b6ff', trait: '移動速度+8%' },
+  電: { color: '#ffd93b', trait: '攻撃が当たると12%で0.6秒スタン' },
+  草: { color: '#5fd38a', trait: '与ダメージの4%を回復' },
+  火: { color: '#ff7a59', trait: '攻撃が当たると3秒やけど(毎秒小ダメージ)' },
+  水: { color: '#4fa3ff', trait: 'HP自然回復+50%' },
+  光: { color: '#fff3a0', trait: 'スキルの再使用時間-8%' },
+  闇: { color: '#9a7cff', trait: '敵を倒すとHPを5%回復' },
+};
+
+// 攻撃側 → 防御側 の倍率（書いていない組み合わせは1倍、同じ属性は0.75倍）
+export const ELEMENT_CHART = {
+  氷: { 草: 1.5, 飛: 1.5 },
+  電: { 飛: 1.5, 水: 1.5 },
+  草: { 電: 1.5, 水: 1.5 },
+  飛: { 草: 1.5 },
+  火: { 氷: 1.5, 草: 1.5 },
+  水: { 火: 1.5 },
+  光: { 闇: 1.5 },
+  闇: { 光: 1.5 },
+};
+
+// ---------------------------------------------------------------------
+//  ステータスの使い方（Albion風に変換）
+//   体力   → 最大HP
+//   攻撃力 → 与えるダメージ
+//   防御力 → 受けるダメージ軽減
+//   素早さ → 移動速度・通常攻撃の速さ
+//   知能   → エナジー(スキルのMP)・エナジー回復・再使用時間短縮
+//   コミュ力 → Albionに無いステータス。採取のおまけ・売値アップ・近くに仲間がいるとEXPアップ
+// ---------------------------------------------------------------------
+export const STAT_LABELS = {
+  hp: '体力', atk: '攻撃力', def: '防御力', com: 'コミュ力', spd: '素早さ', int: '知能',
+};
+
+export const CHARACTERS = [
+  {
+    id: 1,
+    name: 'ちいさな姫 フルリーア',
+    short: 'フルリーア',
+    kana: 'ちいさなひめ ふるりーあ',
+    rank: 'SS', cost: 4.5,
+    world: '天鳥界', galaxy: 'ハニョ銀河', system: 'ハニョ星系', planet: 'ハニョ星', country: 'フルリーア国',
+    stats: { hp: 45, atk: 35, def: 29, com: 44, spd: 107, int: 37 },
+    elements: ['氷', '飛'],
+    img: '0001.png', height: 2.9,
+    text: {
+      active: '「ふえぇぇぇ」前方20mへ威力30の弾幕を放ち、後方へ9mジャンプ',
+      passive: '「はわわ...」攻撃ヒット時、自身のHPを即座に30回復',
+      special: '「なのです！」専用武器「なにするのです！？」を1つ手にいれる',
+      weapon: '「なにするのです！？」移動速度1.7倍と復活予約(30%)を付与するフィールドを展開する',
+    },
+    kit: {
+      basic: { kind: 'shot', range: 11, power: 20, speed: 24, look: 'star' },
+      q: { name: 'ふえぇぇぇ', cd: 7, en: 18, acts: [
+        { kind: 'barrage', range: 20, power: 30, count: 7, spread: 40, speed: 26, look: 'star' },
+        { kind: 'leap', dist: -9 },
+      ] },
+      // 専用武器：クールタイムなしの使い切り。スペシャルで手にいれた数だけ連続で使える
+      w: { name: 'なにするのです！？', item: 'nanisuru', cd: 0.25, en: 0, acts: [
+        { kind: 'field', radius: 6, dur: 9, buff: { speed: 1.7, revive: 0.3 } },
+      ] },
+      e: { name: 'なのです！', cd: 26, en: 25, acts: [{ kind: 'grant', item: 'nanisuru', max: 99 }] },
+      passive: { name: 'はわわ...', kind: 'healOnHit', amount: 30, icd: 0.2 },
+    },
+  },
+  {
+    id: 2,
+    name: '翠晶覚醒 ばぼちゃん',
+    short: 'ばぼちゃん',
+    kana: 'すいしょうかくせい ばぼちゃん',
+    rank: 'S', cost: 4.0,
+    world: '天鳥界', galaxy: 'ハニョ銀河', system: 'クロネ星系', planet: 'クロネ星', country: 'バボ国',
+    stats: { hp: 125, atk: 80, def: 125, com: 100, spd: 50, int: 120 },
+    elements: ['電', '草'],
+    img: '0002.png', height: 2.2,
+    text: {
+      active: '「301」威力50の雷を前方10mに2秒間放つ。自身は2秒間硬直する。',
+      passive: '「ネメシス」アクティブスキル発動時、30%の確率でもう一回発動する',
+      special: '「ホライゾン」前方4m(扇形-横幅3m)の相手を2秒スタンさせる',
+      weapon: '',
+    },
+    kit: {
+      basic: { kind: 'melee', range: 2.8, power: 24, arc: 100 },
+      q: { name: '301', cd: 9, en: 22, acts: [
+        { kind: 'beam', range: 10, width: 1.8, dur: 2, tick: 0.4, power: 50, selfRoot: true },
+      ] },
+      e: { name: 'ホライゾン', cd: 15, en: 25, acts: [
+        { kind: 'cone', range: 4, width: 3, power: 18, stun: 2 },
+      ] },
+      passive: { name: 'ネメシス', kind: 'recast', slot: 'q', chance: 0.3 },
+    },
+  },
+];
+
+// 専用武器などのキャラ持ち物
+export const KIT_ITEMS = {
+  nanisuru: { name: 'なにするのです！？', icon: '🪄' },
+};
+
+// ---------------------------------------------------------------------
+//  素材・アイテム
+// ---------------------------------------------------------------------
+export const ITEMS = {
+  cotton:    { name: '雲わた',       icon: '☁️', price: 6 },
+  herb:      { name: '星草',         icon: '🌿', price: 6 },
+  stone:     { name: '星の小石',     icon: '🪨', price: 7 },
+  wood:      { name: '星屑の木材',   icon: '🪵', price: 14 },
+  ice:       { name: '氷晶',         icon: '❄️', price: 26 },
+  jade:      { name: '翠晶',         icon: '💎', price: 30 },
+  starshard: { name: '星のかけら',   icon: '⭐', price: 18 },
+  thunder:   { name: '雷のかけら',   icon: '⚡', price: 24 },
+  bond:      { name: '絆の結晶',     icon: '🔮', price: 500 },
+  potion:    { name: '回復薬',       icon: '🧪', price: 40, use: { heal: 0.35 } },
+  potion2:   { name: '上回復薬',     icon: '💖', price: 120, use: { heal: 0.6 } },
+};
+
+export const RECIPES = [
+  { out: 'potion', n: 2, cost: { herb: 3, cotton: 1 } },
+  { out: 'potion2', n: 2, cost: { herb: 3, ice: 1, starshard: 1 } },
+  { out: 'potion2', n: 2, cost: { herb: 3, jade: 1, thunder: 1 } },
+];
+
+export const SHOP = [
+  { item: 'potion', price: 120 },
+];
+
+// 覚醒（Albionの装備ティアの代わり）★1〜★5、1つにつき全ステータス+6%
+export const AWAKEN = [
+  { silver: 500,   cost: { cotton: 10, stone: 10 } },
+  { silver: 1500,  cost: { wood: 15, starshard: 5 } },
+  { silver: 4000,  cost: { ice: 15, jade: 10 } },
+  { silver: 10000, cost: { jade: 20, thunder: 10, bond: 1 } },
+  { silver: 25000, cost: { ice: 30, jade: 30, bond: 3 } },
+];
+
+// キャラ解放：コスト×1000シルバー＋ランクに応じた絆の結晶
+export const UNLOCK_BOND = { E: 0, D: 0, C: 0, B: 1, A: 1, S: 1, SS: 2, SSS: 3 };
+
+// ---------------------------------------------------------------------
+//  採取ポイント
+// ---------------------------------------------------------------------
+export const NODES = {
+  cotton: { name: '雲わたの茂み', item: 'cotton', lv: 1, look: 'puff', color: '#ffffff' },
+  herb:   { name: '星草',         item: 'herb',   lv: 1, look: 'herb', color: '#8ef0b5' },
+  stone:  { name: '星の岩',       item: 'stone',  lv: 1, look: 'rock', color: '#c7b8e8' },
+  wood:   { name: '星屑の若木',   item: 'wood',   lv: 4, look: 'sapling', color: '#7ad1c0' },
+  ice:    { name: '氷晶の柱',     item: 'ice',    lv: 8, look: 'crystal', color: '#a8e4ff' },
+  jade:   { name: '翠晶の柱',     item: 'jade',   lv: 6, look: 'crystal', color: '#4fe0a0' },
+};
+
+// ---------------------------------------------------------------------
+//  敵（見た目はイラストの雰囲気に合わせてその場で描いています）
+//  ai: melee=近接 / shot=弾を撃つ / lob=地面に範囲攻撃 / line=直線攻撃
+// ---------------------------------------------------------------------
+export const ENEMIES = {
+  kumopoko:  { name: 'くもぽこ',   el: ['氷'],       look: 'cloud',  color: '#ffffff', accent: '#9fd2ff', size: 1.1, hp: 1.0, atk: 1.0, spd: 2.6, ai: 'melee', range: 2.2, aggro: 9,  exp: 1.0, drops: { cotton: 0.4 } },
+  kotorin:   { name: 'ことりん',   el: ['飛'],       look: 'bird',   color: '#ffd27a', accent: '#ff9cc8', size: 1.0, hp: 0.8, atk: 0.9, spd: 3.2, ai: 'shot',  range: 8,   aggro: 11, exp: 1.1, drops: { cotton: 0.3 } },
+  hoshimushi:{ name: 'ほしむし',   el: ['草'],       look: 'bug',    color: '#9be37f', accent: '#fff27a', size: 1.0, hp: 1.2, atk: 1.0, spd: 2.8, ai: 'melee', range: 2.2, aggro: 9,  exp: 1.2, drops: { herb: 0.35, starshard: 0.15 } },
+  nemutake:  { name: 'ねむたけ',   el: ['草'],       look: 'mushroom', color: '#f5a3c7', accent: '#fff', size: 1.2, hp: 1.5, atk: 1.1, spd: 1.9, ai: 'lob',  range: 6,   aggro: 8,  exp: 1.4, drops: { herb: 0.5, starshard: 0.2 } },
+  hyorin:    { name: 'ひょうりん', el: ['氷'],       look: 'fox',    color: '#cdeeff', accent: '#7cc8ff', size: 1.3, hp: 1.3, atk: 1.25, spd: 3.6, ai: 'melee', range: 2.4, aggro: 11, exp: 1.6, drops: { ice: 0.3, starshard: 0.2 } },
+  yukidaman: { name: 'ゆきだまん', el: ['氷'],       look: 'snowman', color: '#f4fbff', accent: '#ff9cc8', size: 1.4, hp: 1.6, atk: 1.2, spd: 1.8, ai: 'lob',  range: 9,   aggro: 11, exp: 1.7, drops: { ice: 0.4 } },
+  denden:    { name: 'でんでん',   el: ['電'],       look: 'spark',  color: '#fff07a', accent: '#ffb02e', size: 1.0, hp: 1.1, atk: 1.15, spd: 3.0, ai: 'melee', range: 2.2, aggro: 10, exp: 1.4, drops: { thunder: 0.3 } },
+  happara:   { name: 'はっぱら',   el: ['草'],       look: 'leaf',   color: '#6fd39b', accent: '#c7ff9a', size: 1.1, hp: 1.0, atk: 1.1, spd: 2.6, ai: 'shot',  range: 9,   aggro: 11, exp: 1.4, drops: { herb: 0.4, jade: 0.15 } },
+  raicho:    { name: 'らいちょう', el: ['電', '飛'], look: 'bird',   color: '#fff3a6', accent: '#7aa8ff', size: 1.3, hp: 1.2, atk: 1.3, spd: 3.4, ai: 'line',  range: 10,  aggro: 12, exp: 1.8, drops: { thunder: 0.4 } },
+  shogolem:  { name: 'しょうゴーレム', el: ['草', '電'], look: 'golem', color: '#7fe3b8', accent: '#3fbf8a', size: 1.8, hp: 2.6, atk: 1.5, spd: 1.7, ai: 'lob', range: 3.5, aggro: 9, exp: 2.4, drops: { jade: 0.6, thunder: 0.2 } },
+  // ボス
+  oogumo:    { name: 'おおぐもドリ', el: ['飛', '氷'], look: 'bird', color: '#ffffff', accent: '#9fd2ff', size: 4.2, hp: 14, atk: 1.6, spd: 3.0, ai: 'boss', range: 12, aggro: 16, exp: 25, boss: true, drops: { bond: 1, starshard: 1, ice: 1 }, summon: 'kumopoko' },
+  raishoking:{ name: '雷晶キング', el: ['電', '草'], look: 'golem', color: '#9ff0c8', accent: '#ffd93b', size: 4.8, hp: 16, atk: 1.9, spd: 2.4, ai: 'boss', range: 12, aggro: 16, exp: 40, boss: true, drops: { bond: 1, jade: 1, thunder: 1 }, summon: 'denden' },
+};
+
+// ---------------------------------------------------------------------
+//  見た目のテーマ（イラストのパステル感に合わせた配色）
+// ---------------------------------------------------------------------
+export const THEMES = {
+  hanyo:   { ground: ['#a6de98', '#d9f2b2'], path: '#f6e6c6', cliff: ['#b8a8dc', '#8a7bbf'], sky: ['#7fbaff', '#ffe6f3'], fog: '#e9f0ff', sea: '#ffffff', seaShade: '#c7dcff', light: '#fff4e6', tree: 'puff', treeColors: ['#ffffff', '#ffd9ec', '#d8ecff'], flowers: ['#ffb3d1', '#fff2a8', '#c9b6ff', '#ffffff'], rock: '#c9bfe6' },
+  forest:  { ground: ['#8fd1a0', '#bfe6b0'], path: '#e8d7b6', cliff: ['#8f86c4', '#5f5799'], sky: ['#6f7fe0', '#ffd6ea'], fog: '#d8dcff', sea: '#eef0ff', seaShade: '#a9b2f0', light: '#ffe9f4', tree: 'star', treeColors: ['#4fb7a0', '#3f9fa8', '#6fcfa8'], flowers: ['#fff2a8', '#c9b6ff', '#9fe7ff'], rock: '#a9a1d6' },
+  glacier: { ground: ['#bcdcf5', '#e6f3fd'], path: '#a9c8e6', cliff: ['#9fc6ea', '#6f97c4'], sky: ['#7cc4ff', '#eaf6ff'], fog: '#e2f1ff', sea: '#f4faff', seaShade: '#bfe2ff', light: '#f4f8ff', tree: 'ice', treeColors: ['#bfe9ff', '#e6f6ff', '#9fd8ff'], flowers: ['#bfe9ff', '#ffffff'], rock: '#cfe6fa' },
+  kurone:  { ground: ['#b8eed6', '#e6fbe9'], path: '#efe6bf', cliff: ['#8aa3b8', '#5c7489'], sky: ['#8fa4ff', '#fff6c8'], fog: '#eef3ff', sea: '#f4f6ff', seaShade: '#c3cbf2', light: '#fffbe0', tree: 'jade', treeColors: ['#5fe3a8', '#8ff0c4', '#3fcf96'], flowers: ['#fff07a', '#8ff0c4', '#ffffff'], rock: '#a6bccf' },
+  wilds:   { ground: ['#9cc4ad', '#c9e3c6'], path: '#d9cfa8', cliff: ['#6f7f99', '#46526b'], sky: ['#5f6aa8', '#d9d2f0'], fog: '#c9cde6', sea: '#d4d8ee', seaShade: '#8f97c4', light: '#fff2c4', tree: 'jade', treeColors: ['#3fbf8a', '#5fd3a3', '#2f9f78'], flowers: ['#ffd93b', '#c7ff9a'], rock: '#8b9bb3', storm: true },
+  cave:    { ground: ['#4d4580', '#6a5fa3'], path: '#7a6fb3', cliff: ['#3a3366', '#221d45'], sky: ['#120f2a', '#3a2f6b'], fog: '#2a2350', sea: '#3a2f6b', seaShade: '#1d183d', light: '#cbb8ff', tree: 'crystal', treeColors: ['#9fd8ff', '#c9b6ff', '#ff9cc8'], flowers: ['#9fd8ff', '#c9b6ff'], rock: '#5d5499', dark: true },
+  cave2:   { ground: ['#2f5a52', '#457a6a'], path: '#5f8f7a', cliff: ['#24423f', '#122624'], sky: ['#0b1a1a', '#1f4a3f'], fog: '#1d3a36', sea: '#1f4a3f', seaShade: '#0e2220', light: '#d6ffe6', tree: 'crystal', treeColors: ['#5fe3a8', '#ffd93b', '#8ff0c4'], flowers: ['#5fe3a8', '#ffd93b'], rock: '#3f6b5f', dark: true },
+};
+
+// ---------------------------------------------------------------------
+//  マップ
+//  zone: safe(町) / blue(倒れても失わない) / yellow / red(倒れるとバッグの素材を半分落とす)
+//  exits: 端っこの「壁がない道」。dir は e/s/w/n（画面の右/下/左/上）
+//  ※行き先のマップにも、こちらへ戻る出口を必ず書いてください
+// ---------------------------------------------------------------------
+export const MAPS = {
+  fl_town: {
+    name: 'フルリーア王都', country: 'フルリーア国', planet: 'ハニョ星', system: 'ハニョ星系', galaxy: 'ハニョ銀河',
+    zone: 'safe', lv: [1, 1], theme: 'hanyo', radius: 62, seed: 101, town: 'castle', hills: 0.6,
+    exits: [{ dir: 'e', to: 'fl_meadow' }],
+    gate: { x: 0, z: -34 },
+    npcs: [
+      { kind: 'chara', x: -16, z: -8 }, { kind: 'craft', x: 16, z: -8 },
+      { kind: 'shop', x: -16, z: 14 }, { kind: 'bank', x: 16, z: 14 },
+    ],
+    spawns: [], nodes: [],
+  },
+  fl_meadow: {
+    name: '雲わたの草原', country: 'フルリーア国', planet: 'ハニョ星', system: 'ハニョ星系', galaxy: 'ハニョ銀河',
+    zone: 'blue', lv: [1, 4], theme: 'hanyo', radius: 100, seed: 202, hills: 1.6,
+    exits: [{ dir: 'w', to: 'fl_town' }, { dir: 'n', to: 'fl_forest' }],
+    spawns: [{ type: 'kumopoko', n: 12, lv: [1, 3] }, { type: 'kotorin', n: 8, lv: [2, 4] }],
+    nodes: [{ type: 'cotton', n: 14 }, { type: 'herb', n: 10 }, { type: 'stone', n: 9 }],
+  },
+  fl_forest: {
+    name: '星屑の森', country: 'フルリーア国', planet: 'ハニョ星', system: 'ハニョ星系', galaxy: 'ハニョ銀河',
+    zone: 'yellow', lv: [4, 8], theme: 'forest', radius: 105, seed: 303, hills: 2.2, treeDensity: 2.2,
+    exits: [{ dir: 's', to: 'fl_meadow' }, { dir: 'e', to: 'fl_glacier' }],
+    portals: [{ kind: 'dungeon', x: -52, z: -48, to: 'fl_dungeon', label: '星屑の洞' }],
+    spawns: [{ type: 'hoshimushi', n: 12, lv: [4, 7] }, { type: 'nemutake', n: 8, lv: [5, 8] }, { type: 'kotorin', n: 5, lv: [4, 6] }],
+    nodes: [{ type: 'wood', n: 12 }, { type: 'herb', n: 10 }, { type: 'stone', n: 6 }],
+  },
+  fl_glacier: {
+    name: '氷晶の丘', country: 'フルリーア国', planet: 'ハニョ星', system: 'ハニョ星系', galaxy: 'ハニョ銀河',
+    zone: 'red', lv: [8, 12], theme: 'glacier', radius: 100, seed: 404, hills: 3.2,
+    exits: [{ dir: 'w', to: 'fl_forest' }],
+    spawns: [{ type: 'hyorin', n: 12, lv: [8, 11] }, { type: 'yukidaman', n: 8, lv: [9, 12] }],
+    nodes: [{ type: 'ice', n: 14 }, { type: 'stone', n: 6 }],
+  },
+  fl_dungeon: {
+    name: '星屑の洞', country: 'フルリーア国', planet: 'ハニョ星', system: 'ハニョ星系', galaxy: 'ハニョ銀河',
+    zone: 'yellow', lv: [7, 10], theme: 'cave', radius: 58, seed: 505, hills: 0.8, dungeon: true,
+    exits: [],
+    portals: [{ kind: 'exit', x: 0, z: 42, to: 'fl_forest', label: '森へ戻る' }],
+    spawns: [{ type: 'hoshimushi', n: 6, lv: [7, 9] }, { type: 'kumopoko', n: 6, lv: [7, 9] }],
+    boss: { type: 'oogumo', x: 0, z: -30, lv: 10, respawn: 150 },
+    nodes: [],
+  },
+  bb_village: {
+    name: 'バボ村', country: 'バボ国', planet: 'クロネ星', system: 'クロネ星系', galaxy: 'ハニョ銀河',
+    zone: 'safe', lv: [1, 1], theme: 'kurone', radius: 62, seed: 606, town: 'village', hills: 0.6,
+    exits: [{ dir: 'n', to: 'bb_valley' }],
+    gate: { x: -30, z: 14 },
+    npcs: [
+      { kind: 'chara', x: 14, z: -12 }, { kind: 'craft', x: 24, z: 4 },
+      { kind: 'shop', x: -12, z: -16 }, { kind: 'bank', x: 12, z: 20 },
+    ],
+    spawns: [], nodes: [],
+  },
+  bb_valley: {
+    name: '翠晶の谷', country: 'バボ国', planet: 'クロネ星', system: 'クロネ星系', galaxy: 'ハニョ銀河',
+    zone: 'yellow', lv: [6, 10], theme: 'kurone', radius: 102, seed: 707, hills: 2.4,
+    exits: [{ dir: 's', to: 'bb_village' }, { dir: 'e', to: 'bb_wilds' }],
+    spawns: [{ type: 'denden', n: 12, lv: [6, 9] }, { type: 'happara', n: 9, lv: [7, 10] }],
+    nodes: [{ type: 'jade', n: 12 }, { type: 'herb', n: 8 }, { type: 'cotton', n: 6 }],
+  },
+  bb_wilds: {
+    name: '雷鳴の荒野', country: 'バボ国', planet: 'クロネ星', system: 'クロネ星系', galaxy: 'ハニョ銀河',
+    zone: 'red', lv: [10, 15], theme: 'wilds', radius: 108, seed: 808, hills: 3.0,
+    exits: [{ dir: 'w', to: 'bb_valley' }],
+    portals: [{ kind: 'dungeon', x: 50, z: -50, to: 'bb_dungeon', label: '翠晶の大洞' }],
+    spawns: [{ type: 'raicho', n: 10, lv: [10, 14] }, { type: 'shogolem', n: 8, lv: [11, 15] }, { type: 'denden', n: 6, lv: [10, 12] }],
+    nodes: [{ type: 'jade', n: 14 }, { type: 'ice', n: 4 }],
+  },
+  bb_dungeon: {
+    name: '翠晶の大洞', country: 'バボ国', planet: 'クロネ星', system: 'クロネ星系', galaxy: 'ハニョ銀河',
+    zone: 'yellow', lv: [13, 18], theme: 'cave2', radius: 60, seed: 909, hills: 0.8, dungeon: true,
+    exits: [],
+    portals: [{ kind: 'exit', x: 0, z: 44, to: 'bb_wilds', label: '荒野へ戻る' }],
+    spawns: [{ type: 'denden', n: 6, lv: [13, 15] }, { type: 'shogolem', n: 4, lv: [14, 16] }],
+    boss: { type: 'raishoking', x: 0, z: -32, lv: 18, respawn: 180 },
+    nodes: [],
+  },
+};
+
+// 国ごとの町（倒れたときの戻り先・星門の行き先）
+export const TOWNS = { 'フルリーア国': 'fl_town', 'バボ国': 'bb_village' };
+export const START_MAP = 'fl_town';
