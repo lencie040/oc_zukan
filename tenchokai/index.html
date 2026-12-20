@@ -58,13 +58,14 @@
 
   <div id="mapbox">
     <div class="mmwrap">
-      <canvas id="minimap" aria-label="ミニマップ"></canvas>
+      <canvas id="minimap" role="button" aria-label="ワールドマップと道案内を開く" tabindex="0"></canvas>
       <span class="compass">N</span>
       <div class="zoom"><button id="zoom-in" aria-label="ズームイン"><i data-icon="plus"></i></button><button id="zoom-out" aria-label="ズームアウト"><i data-icon="minus"></i></button></div>
     </div>
     <div id="netline" data-mode="solo"><i class="dot"></i><span id="netstatus">オフライン</span> <span id="players"></span></div>
   </div>
 
+  <button id="route" hidden></button>
   <button id="prompt"><kbd>F</kbd><span class="pi"></span><span class="pt"></span></button>
 
   <div id="bottom">
@@ -120,12 +121,22 @@
 <div id="fade"><div class="fbox"><small></small><b></b><span></span></div></div>
 
 <div id="title">
+  <canvas id="sky" aria-hidden="true"></canvas>
+  <div class="title-wrap">
+  <div class="showcase">
   <header class="logo">
     <small>TENCHOKAI ONLINE</small>
     <h1>天鳥界<span>オンライン</span></h1>
-    <p>ハニョ銀河の空に浮かぶ島々を、オリキャラでめぐる箱庭MMO</p>
+
   </header>
+  <div class="stage" aria-hidden="true">
+    <div id="dial"></div>
+    <div class="pedestal"></div><img id="hero" alt="">
+  </div>
+  <div id="origin" aria-live="polite"></div>
+  </div>
   <div class="tpanel">
+    <h2 id="title-pick">キャラをえらぶ</h2>
     <p id="title-sub"></p>
     <div id="starter" role="radiogroup" aria-label="はじめのキャラ"></div>
     <div class="tform">
@@ -134,6 +145,7 @@
     </div>
     <button id="title-start" class="cta">冒険をはじめる</button>
     <p class="tiny"><a href="../">← オリキャラ図鑑に戻る</a><button id="title-reset" class="linkbtn">データを消す</button></p>
+  </div>
   </div>
 </div>
 

@@ -249,6 +249,38 @@ export function slash(x, y, z, dx, dz, r, color, life = 0.26) {
 // ---------------------------------------------------------------------
 //  予兆（敵の攻撃範囲）：ふちが光って、中が時間とともに満ちていく
 // ---------------------------------------------------------------------
+// 氷の結晶、雷、月光のヒットマーク。発光だけだと明るい地面では見えにくいため輪郭も描く。
+export function impact(x,y,z,el,weak) {
+  if (G.save?.settings.reduceMotion || G.save?.settings.gfx === 'low') return;
+  const key = el === '氷' ? 'ice' : el === '電' ? 'volt' : 'moon';
+  const map = canvasTexture('impact:'+key,256,256,(c)=>{
+    c.translate(128,128);
+    const count = key==='ice' ? 6 : 4;
+    const colors = {ice:['#3c64b2','#8ce5ff'],volt:['#ac6019','#ffda38'],moon:['#542594','#dc90fd']}[key];
+    c.lineJoin='round';
+    for(let i=0;i<count;i++){
+      c.rotate(2*Math.PI/count);
+      const len= i%2 && count===4 ? 77:113;
+      const shard = new Path2D(key==='volt' ? 'M-2 -12L-19 -66H-6L-14 -112L15 -48H5L8 -12Z':
+        'M0 -12L-10 -53L0 -'+len+'L10 -53Z');
+      c.strokeStyle=colors[0]; c.lineWidth=5; c.stroke(shard);
+      c.fillStyle=colors[1]; c.fill(shard);
+      c.fillStyle='#fff'; c.fill(new Path2D('M0 -15L-5 -49L0 -72L4 -50Z'));
+      c.fillStyle='#ffe999'; c.fill(new Path2D('M38 -20L30 -41L49 -51L46 -29Z'));
+    }
+  });
+  const obj=new THREE.Sprite(spriteMat(map,'#fff',false));
+  obj.position.set(x,y,z);
+  obj.material.depthTest=false; obj.renderOrder=4;
+  const initial=rand(-.6,.6);
+  addEffect(obj,weak ? .31 : .23,(_,dt,k)=>{
+    obj.material.rotation=initial+.28*k;
+    obj.scale.setScalar((weak?3.5:2.5)*(.26+.74*ease.out(k)));
+    obj.material.opacity=Math.min(1,(1-k)*1.7);
+  });
+}
+
+
 export function telegraphMaterial(kind, size) {
   return new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide,
@@ -270,13 +302,14 @@ export function telegraphMaterial(kind, size) {
           if (d > 1.0) discard;
           edgeDist = (1.0 - d) * uSize.x;
         }
-        float edge = smoothstep(0.32, 0.04, edgeDist);
+        float edge = 1.0 - smoothstep(0.04, 0.22, edgeDist);
         float fill = step(d, uProg);
-        float front = smoothstep(0.05, 0.0, abs(d - uProg)) * step(0.02, uProg);
+        float front = (1.0 - smoothstep(0.006, 0.026, abs(d - uProg))) * step(0.02, uProg);
         float pulse = 0.5 + 0.5 * sin(uTime * 12.0);
         float stripes = 0.5 + 0.5 * sin((vUv.x + vUv.y) * 60.0 - uTime * 6.0);
         float a = 0.10 + 0.05 * pulse + stripes * 0.05 + fill * (0.22 + 0.18 * uProg) + edge * (0.7 + 0.3 * pulse) + front * 0.6;
-        vec3 col = uColor * (1.0 + edge * 0.6 + front * 0.8);
+        vec3 col = mix(uColor, vec3(1.,.34,.14), uProg*.55);
+        col = mix(col, vec3(1.,.89,.58), front*.87 + edge*.4);
         gl_FragColor = vec4(col, clamp(a, 0.0, 1.0));
       }`,
   });

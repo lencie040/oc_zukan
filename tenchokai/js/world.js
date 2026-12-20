@@ -273,6 +273,115 @@ function buildMoonLandmarks(group, def, heightAt, addObstacle, anims) {
   }
 }
 
+// 星の市。天幕と品物は売り場ごとに結合し、遠くの町でも描画回数を増やさない。
+function marketStand(g, kind, accent) {
+  const parts = [];
+  const timber = '#754360', gold = '#ffd068', ivory = '#fff1ce';
+  const box = (x,y,z,w,h,d,color,pitch = 0) => parts.push({
+    geo: new THREE.BoxGeometry(w,h,d).rotateX(pitch), color, matrix: M(x,y,z),
+  });
+  const bead = (x,y,z,w,h,d,color) => parts.push({
+    geo: new THREE.IcosahedronGeometry(1,1), color, matrix:M(x,y,z,w,h,d),
+  });
+  const jewel = (x,y,z,r,color) => parts.push({
+    geo: new THREE.OctahedronGeometry(1), color, matrix:M(x,y,z,r,r*1.55,r),
+  });
+  box(0,.53,0,3.55,1.06,1.35,timber);
+  for(let i=-4;i<=4;i++) box(i*.382,.57,.68,.36,.83,.07, i%2 ? '#d58867' : '#edaa79');
+  box(0,.16,0,3.65,.19,1.52,timber);
+  box(0,1.08,.05,3.87,.17,1.85,gold);
+  box(0,1.18,.05,3.94,.14,1.88,'#a75754');
+  box(0,1.23,.39,1.06,.07,1.36,accent);
+  box(0,.82,.99,1.06,.76,.09,accent);
+  box(0,.47,1.01,1.06,.06,.11,gold);
+  jewel(0,.8,1.06,.18,ivory);
+  for(const side of [-1,1]) {
+    const x=1.66*side;
+    box(x,1.94,-.69,.14,3.88,.16,timber);
+    for(const y of [1.45,3.42,3.74]) box(x,y,-.69,.21,.11,.22,gold);
+    jewel(x,3.94,-.69,.14,gold);
+    box(x,2.76,.08,.05,.5,.05,timber);
+    bead(x,2.42,.08,.21,.27,.21,'#ffdf88');
+    for(const y of [2.17,2.67]) box(x,y,.08,.22,.08,.22,gold);
+    box(x,.32,.78,.65,.58,.53,'#be6d53');
+    box(x,.58,.78,.75,.12,.64,gold);
+    for(let i=-1;i<=1;i++) {
+      const h = i===0?.94:.79;
+      bead(x+i*.21,h-.16,.78,.24,.23,.23,'#43b485');
+      bead(x+i*.21,h,.83,.142,.14,.14,i===0?ivory:accent);
+      bead(x+i*.21,h+.08,.89,.07,.07,.07,gold);
+    }
+  }
+  // 弧を描く縞のひさし。視点側は浅く、商品を隠さない。
+  for (let i=-4; i<=4; i++) {
+    const x = i*.472, c = i%2 ? ivory : accent;
+    box(x,3.16,-1.22,.473,.12,1.28,c,-.64);
+    box(x,3.29,-.4,.473,.12,.8,c,.61);
+    box(x,3.01,.13,.473,.13,.5,c,.27);
+    bead(x,2.93,.35,.236,.24,.082,c);
+    bead(x,2.78,.41,.045,.045,.045,gold);
+  }
+  box(0,3.57,-.73,4.4,.12,.14,gold);
+  for (let i=-1;i<=1;i++) {
+    const x=i*1.02, z=.79;
+    const color=['#5ae1c4','#fd699b','#81baff'][i+1];
+    if (kind==='bank') {
+      box(x,1.48,z,.8,.42,.56,'#ae644a');
+      bead(x,1.69,z,.42,.19,.29,'#783953');
+      for(const j of [-1,1]) box(x+j*.27,1.53,z,.085,.51,.6,gold);
+      box(x,1.57,z+.3,.14,.2,.05,gold);
+    } else if(kind==='craft') {
+      bead(x,1.51,z,.28,.3,.28,color);
+      box(x,1.81,z,.22,.17,.22,ivory);
+      box(x,1.94,z,.24,.11,.24,timber);
+      bead(x-.1,1.65,z+.21,.065,.08,.05,'#fff');
+    } else if(kind==='shop') {
+      box(x,1.37,z,.91,.19,.67,'#efbb7c');
+      for(let j=-1;j<=1;j++) bead(x+j*.25,1.55,z,.14,.16,.16,['#ff4763','#aae352','#ffbc31'][i+1]);
+      bead(x,1.74,z-.04,.16,.16,.16,['#ff4763','#aae352','#ffbc31'][i+1]);
+    } else {
+      box(x,1.36,z,.55,.15,.55,gold);
+      jewel(x,1.77,z,i?.24:.32,color);
+      jewel(x-.1,1.83,z+.145,.07,ivory);
+    }
+  }
+  g.add(shadowed(new THREE.Mesh(merge(parts),toon('#ffffff',{vertexColors:true}))));
+}
+
+// 目地と面取りのある石畳。地形と同じ面に描くので坂道でも浮かない。
+function paving(mat,geo,mask) {
+  const tex=canvasTexture('paving',512,512,(ctx,w)=>{
+    const rng=mulberry32(420);
+    ctx.fillStyle='#b7a4ac'; ctx.fillRect(0,0,w,w);
+    for(let j=0;j<10;j++) for(let i=0;i<7;i++) {
+      const x=(i+.5*(j%2))*w/7, y=j*w/10;
+      const shade=230+Math.floor(rng()*25);
+      for(const ox of [0,-w]) {
+        if(x+ox+w/7<0) continue;
+        for(const [dy,c] of [[2,'#beafb5'],[0,'#fff'],[2,'rgb('+shade+','+(shade-2)+','+(shade-4)+')']]) {
+          ctx.fillStyle=c;
+          ctx.beginPath(); ctx.roundRect(x+ox+1,y+dy+1,w/7-2,w/10-4,6); ctx.fill();
+        }
+        if((i+3*j)%13===1){
+          ctx.fillStyle='#b18d9838';ctx.beginPath();
+          const a=x+ox+w/14, b=y+w/20;
+          ctx.moveTo(a-8,b);ctx.lineTo(a,b-10);ctx.lineTo(a+8,b);ctx.lineTo(a,b+10);ctx.fill();
+        }
+      }
+    }
+  });
+  tex.wrapS=tex.wrapT=THREE.RepeatWrapping;
+  geo.setAttribute('road',new THREE.Float32BufferAttribute(mask,1));
+  mat.onBeforeCompile=sh=>{
+    sh.uniforms.uStone={value:tex};
+    sh.vertexShader='attribute float road; varying float vRoad;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvRoad=road;');
+    sh.fragmentShader='uniform sampler2D uStone; varying float vRoad;\n'+sh.fragmentShader.replace('#include <map_fragment>',
+      '#include <map_fragment>\ndiffuseColor.rgb *= mix(vec3(1.), texture2D(uStone,vMapUv).rgb, smoothstep(0., 1., vRoad)*.72);');
+  };
+  mat.customProgramCacheKey=()=> 'paving';
+}
+
+
 export function buildWorld(mapId, quality = 1, opts = {}) {
   const useShadows = opts.shadows !== false;
   const def = MAPS[mapId];
@@ -368,7 +477,8 @@ export function buildWorld(mapId, quality = 1, opts = {}) {
   const cPe = cP.clone().offsetHSL(0, -0.05, -0.1);      // 道のふち
   const pos = [0, islandHeight(0, 0), 0], col = [], idx = [];
   const tmp = new THREE.Color();
-  function groundColor(x, z, h) {
+  const roads = [];
+  function groundColor(x, z, h, terrain = false) {
     const n = noise(x / 16 + 3, z / 16 - 7, 3);
     tmp.copy(cG0).lerp(cG1, clamp(n * 1.3 - 0.15 + h * 0.06, 0, 1));
     const n2 = noise(x / 7 - 11, z / 7 + 4, 2);
@@ -376,10 +486,12 @@ export function buildWorld(mapId, quality = 1, opts = {}) {
     const pd = pathDist(x, z);
     if (pd < 3.3 && pd > 2.2) tmp.lerp(cPe, 0.18 * (1 - Math.abs(pd - 2.75) / 0.55));
     if (pd < 2.6) tmp.lerp(cP, smooth(2.6, 1.3, pd));
-    if (def.town && Math.hypot(x, z) < 15) tmp.lerp(cP, 0.85);
+    const edge = def.town ? smooth(16.4,14,Math.hypot(x,z)) : 0;
+    tmp.lerp(cP, edge*.85);
+    if (def.town && terrain) roads.push(Math.max(edge,smooth(2.75,1.3,pd)));
     return tmp;
   }
-  let c0 = groundColor(0, 0, 0); col.push(c0.r, c0.g, c0.b);
+  const c0 = groundColor(0, 0, 0, true); col.push(c0.r, c0.g, c0.b);
   for (let i = 1; i <= NR; i++) {
     const f = Math.pow(i / NR, 0.9);
     for (let j = 0; j < NS; j++) {
@@ -388,7 +500,7 @@ export function buildWorld(mapId, quality = 1, opts = {}) {
       const x = Math.cos(a) * r, z = Math.sin(a) * r;
       const h = islandHeight(x, z);
       pos.push(x, h, z);
-      const c = groundColor(x, z, h); col.push(c.r, c.g, c.b);
+      const c = groundColor(x, z, h, true); col.push(c.r, c.g, c.b);
     }
   }
   const ring = (i, j) => 1 + (i - 1) * NS + (j % NS);
@@ -404,6 +516,7 @@ export function buildWorld(mapId, quality = 1, opts = {}) {
   for (let i = 0; i < pos.length; i += 3) uv.push(pos[i] / 10, pos[i + 2] / 10);
   topGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   const topMat = new THREE.MeshLambertMaterial({ vertexColors: true, map: soilTexture() });
+  if (def.town) paving(topMat,topGeo,roads);
   const top = new THREE.Mesh(topGeo, topMat); top.name = 'ground';
   top.receiveShadow = true;
   group.add(top); disposables.push(topGeo, topMat);
@@ -635,6 +748,7 @@ export function buildWorld(mapId, quality = 1, opts = {}) {
 
   // ---- 草のふさ（風でそよぐ） ----
   if ((!th.dark && def.theme !== 'glacier') || def.theme === 'dusk' || def.theme === 'lantern') {
+    if (quality > .5) groundLeaves(group, def, th, heightAt, edgeR, pathDist, noise);
     const gr = mulberry32(def.seed + 31);
     const nG = Math.round(R * R * 0.42 * quality * (def.town ? 0.35 : 1));
     const list = [];
@@ -747,17 +861,9 @@ export function buildWorld(mapId, quality = 1, opts = {}) {
     const g = new THREE.Group();
     const y = heightAt(n.x, n.z);
     g.position.set(n.x, y, n.z);
-    const counter = shadowed(new THREE.Mesh(new THREE.BoxGeometry(3.6, 1.1, 1.4), toon('#fff6ea')));
-    counter.position.y = 0.55; g.add(counter);
-    const trim = new THREE.Mesh(new THREE.BoxGeometry(3.7, 0.18, 1.5), toon(NPC_COLOR[n.kind]));
-    trim.position.y = 1.12; g.add(trim);
-    for (const sx of [-1.6, 1.6]) {
-      const p = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 2.8, 6), toon('#ffffff'))); p.position.set(sx, 1.4, -0.6); g.add(p);
-    }
-    const awn = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(0.01, 2.6, 1.0, 4, 1), toon(NPC_COLOR[n.kind])));
-    awn.position.set(0, 3.1, -0.2); awn.rotation.y = Math.PI / 4; awn.scale.set(1, 1, 0.6); g.add(awn);
+    marketStand(g, n.kind, NPC_COLOR[n.kind]);
     const sign = new THREE.Sprite(new THREE.SpriteMaterial({ map: signTexture(NPC_LABEL[n.kind][0], NPC_LABEL[n.kind][1], NPC_COLOR[n.kind], n.kind), depthWrite: false }));
-    sign.position.set(0, 4.9, 0); sign.scale.set(5.4, 1.69, 1); g.add(sign);
+    sign.position.set(0, 5.1, -.65); sign.scale.set(5.4, 1.69, 1); g.add(sign);
     group.add(g);
     addObstacle(n.x, n.z - 0.2, 1.6);
     return { kind: n.kind, x: n.x, z: n.z + 1.8, r: 4.5, label: NPC_LABEL[n.kind][0] };
@@ -1039,7 +1145,7 @@ export function buildWorld(mapId, quality = 1, opts = {}) {
 
   const out = {
     id: mapId, def, theme: th, group, R, edgeR, heightAt, walkable, collide, obstacles,
-    exits, portals, gate, npcs, nodes, spawnList, update, dispose, onBridge, ground: top,
+    paths: segs, exits, portals, gate, npcs, nodes, spawnList, update, dispose, onBridge, ground: top,
     fog: th.fog, sun, followSun, setView, lightning: 0,
   };
   return out;
@@ -1140,7 +1246,43 @@ function makeWeather(theme, quality) {
 }
 
 // ---------------------------------------------------------------------
-// 草のふさ：細い三角形を5枚。法線は上向きにそろえて地面と同じ明るさに見せる
+// 道脇の下草。花や採取物と異なる乱数列を使い、全株をまとめて描く。
+function groundLeaves(group, def, th, heightAt, edgeR, pathDist, noise) {
+  const rand = mulberry32(def.seed + 711);
+  const pos = [], col = [], normals = [];
+  for (let i=0; i<7; i++) {
+    const a=i*2.4, dx=Math.cos(a), dz=Math.sin(a), length=.37+rand()*.37;
+    const h=.26+rand()*.27;
+    const pts=[[0,0,0], [dx*length*.46-dz*.14,h*.65,dz*length*.46+dx*.14],
+      [dx*length*.46+dz*.14,h*.65,dz*length*.46-dx*.14],
+      [dx*length,h,dz*length],[dx*length*.42,h*.92,dz*length*.42]];
+    for(const j of [0,1,4,4,1,3,0,4,2,4,3,2]){
+      pos.push(...pts[j]); normals.push(0,1,0);
+      const k=[.32,.75,.56,1.32,.98][j]; col.push(k,k,k);
+    }
+  }
+  const geo=new THREE.BufferGeometry();
+  for(const [key,arr] of [['position',pos],['color',col],['normal',normals]]) geo.setAttribute(key,new THREE.Float32BufferAttribute(arr,3));
+  const mat=addSway(new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide}),.16,0);
+  const limit=Math.floor(def.radius**2*(def.town ? .056 : .15));
+  const leaves=new THREE.InstancedMesh(geo,mat,limit);
+  const c=new THREE.Color(th.dark?'#8d8bcb':'#63bf8a').lerp(new THREE.Color(th.ground[0]),.29);
+  let count=0;
+  for(let i=0; i<limit*6 && count<limit; i++){
+    const a=rand()*6.28, r=Math.sqrt(rand())*def.radius;
+    if (r>edgeR(a)-3 || (def.town && r<16)) continue;
+    const x=Math.cos(a)*r,z=Math.sin(a)*r,d=pathDist(x,z);
+    if(d<2.65 || (d>6 && noise(x/8+9,z/8)<.56)) continue;
+    const size=.53+rand()*.83;
+    leaves.setMatrixAt(count,M(x,heightAt(x,z)-.03,z,size,size,size,rand()*6.28));
+    leaves.setColorAt(count,c.clone().lerp(new THREE.Color(th.flowers[count%th.flowers.length]),rand()*.24));
+    count++;
+  }
+  leaves.count=count;group.add(leaves);
+}
+
+
+// 草のふさ：細い三角形を6枚。法線は上向きにそろえて地面と同じ明るさに見せる
 function grassGeometry() {
   const pos = [], col = [], nor = [];
   const r = mulberry32(5);
@@ -1222,7 +1364,9 @@ function cloudSeaTexture() {
 function flowerTexture() {
   return canvasTexture('flower', 64, 64, (g) => {
     g.translate(32, 32);
-    g.fillStyle = '#ffffff';
+    const gradient = g.createRadialGradient(0,0,5,0,0,27);
+    gradient.addColorStop(0,'#cf92b3'); gradient.addColorStop(.67,'#ffffff'); gradient.addColorStop(1,'#fffbee');
+    g.fillStyle = gradient;
     for (let i = 0; i < 5; i++) { g.rotate(Math.PI * 2 / 5); g.beginPath(); g.ellipse(0, -14, 9, 13, 0, 0, Math.PI * 2); g.fill(); }
     g.fillStyle = '#ffe680'; g.beginPath(); g.arc(0, 0, 7, 0, Math.PI * 2); g.fill();
   });

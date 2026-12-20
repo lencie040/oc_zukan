@@ -1,10 +1,11 @@
+import { paintSky, dial } from './sky.js';
 // 画面の表示（HUD・パネル・頭の上の表示・ダメージ数字・ミニマップ・ガイド・タイトル）
 import * as THREE from '../lib/three.module.min.js';
 import {
   CHARACTERS, ITEMS, KIT_ITEMS, MAPS, TOWNS, RECIPES, SHOP, AWAKEN, ELEMENTS, STAT_LABELS,
 } from './data.js';
 import {
-  G, calcStats, kitOf, expNeed, slotInfo, castSlot, usePotion, revivePlayer, writeSave, resetSave,
+  G, calcStats, kitOf, inShape, expNeed, slotInfo, castSlot, usePotion, revivePlayer, writeSave, resetSave,
   tryUnlock, tryAwaken, tryCraft, unlockCost, countItem, addItem, refreshPlayerChar, elemMult, MAX_LV,
 } from './game.js';
 import { ZONE_COLORS, ZONE_LABEL } from './world.js';
@@ -182,9 +183,10 @@ export function createUI(api) {
     clearTimeout(bannerT); bannerT = setTimeout(() => el.classList.remove('show'), gold ? 3600 : 2800);
   };
   let skT = 0;
-  ui.skillName = (name, el) => {
+  ui.skillName = (name, el, slot = 'passive') => {
     const s = $('#skillname');
-    s.textContent = '「' + name + '」';
+    s.innerHTML = icon(skillIcon(G.player.ch, G.player.kit, slot)) + esc(name);
+    s.classList.toggle('still', rm());
     s.style.setProperty('--c', ELEMENTS[el]?.color || '#fff');
     s.classList.remove('show'); void s.offsetWidth; s.classList.add('show');
     clearTimeout(skT); skT = setTimeout(() => s.classList.remove('show'), 1200);
@@ -277,6 +279,7 @@ export function createUI(api) {
       if (d.dungeon) ui.log('ダンジョン：奥にボスがいます。足もとの赤い予告に気をつけて', '#c9b6ff', 'dungeon');
     }
     if (d.zone !== 'safe') ui.tut('warp');
+    if (!quiet) setRoute(null);
     buildMinimapBase(w);
     if (!quiet) ui.closePanel(true);
     renderGuide();
@@ -320,7 +323,8 @@ export function createUI(api) {
       const name = s.id === 'basic' ? '攻撃' : s.id === 'potion' ? '回復薬' : sk?.name || '—';
       if (!sk && s.id !== 'potion') b.classList.add('none');
       const key = skillIcon(p.ch, p.kit, s.id);
-      b.innerHTML = `<span class="ic">${icon(key)}</span><span class="k">${s.key()}</span><span class="cd"></span><span class="cdt"></span><span class="cnt"></span>${sk?.en ? `<span class="en">${sk.en}</span>` : ''}<span class="n">${esc(name)}</span>`;
+      const short = name.length > 6 ? name.slice(0, 5) + '…' : name;
+      b.innerHTML = `<span class="ic">${icon(key)}</span><span class="k">${s.key()}</span><span class="cd"></span><span class="cdt"></span><span class="cnt"></span>${sk?.en ? `<span class="en">${sk.en}</span>` : ''}<span class="n ${short.length > 5 ? 'long' : ''}">${esc(short)}</span>`;
       b.setAttribute('aria-label', `${name}（${s.key()}）`);
       b.onpointerdown = (ev) => {
         ev.stopPropagation(); ev.preventDefault();
@@ -747,15 +751,19 @@ export function createUI(api) {
     if (!G.world || !G.camera) return;
     const T = G.t;
     // ガイドの矢印（プレイヤーの足もとをまわる）
-    const gt = !p.dead && !G.warping ? guideTarget() : null;
+    if (waypoint && !G.warping && !p.dead && Math.hypot(waypoint.x-p.x,waypoint.z-p.z)<3.2) {
+      ui.toast(waypoint.name + (waypoint.icon === 'map' ? 'への橋を渡ろう' : 'に到着！'), 'good');
+      setRoute(null);
+    }
+    const gt = !p.dead && !G.warping ? waypoint || guideTarget() : null;
     if (gt) {
       const d = Math.hypot(gt.x - p.x, gt.z - p.z);
-      if (d > 5) {
+      if (d > (waypoint ? 3 : 5)) {
         const ps = toScreen(p.x, p.y + 0.2, p.z);
         const qs = toScreen(p.x + (gt.x - p.x) / d * 3, p.y + 0.2, p.z + (gt.z - p.z) / d * 3);
         if (ps && qs) {
           const ang = Math.atan2(qs[1] - ps[1], qs[0] - ps[0]);
-          const r = 62 + Math.sin(T * 5) * 5;
+          const r = 62 + (rm() ? 0 : Math.sin(T * 5) * 5);
           const ax = ps[0] + Math.cos(ang) * r, ay = ps[1] + Math.sin(ang) * r * 0.8;
           octx.globalAlpha = 0.95;
           arrow(ax, ay, ang, 13, '#ffd36e');
@@ -833,6 +841,28 @@ export function createUI(api) {
         }
       }
     }
+    // 敵の攻撃範囲内にいるときだけ、いちばん早い着弾を足元に知らせる。
+    if (!p.dead && !G.warping) {
+      let delay = Infinity;
+      for (const tg of G.telegraphs) {
+        if (tg.sh && tg.t < delay && inShape(tg.sh,p.x,p.z,.4)) delay = tg.t;
+      }
+      if (Number.isFinite(delay)) {
+        const pos = toScreen(p.x,p.y,p.z);
+        if (pos) {
+          const x=pos[0], y=pos[1]+36;
+          octx.save();
+          rr(x-55,y-13,110,26,13);
+          octx.fillStyle='#731331ed'; octx.fill();
+          octx.strokeStyle='#ffba97'; octx.lineWidth=1.6; octx.stroke();
+          drawIcon(octx,'warning',x-39,y,19);
+          octx.fillStyle='#fff'; octx.font='900 13px '+FONT;
+          octx.textAlign='center'; octx.textBaseline='middle';
+          octx.fillText('回避！ '+(Math.ceil(delay*10)/10).toFixed(1)+'秒',x+10,y);
+          octx.restore();
+        }
+      }
+    }
     // 浮かぶ文字
     drawFloaters();
     // 画面外のターゲットを矢印で
@@ -866,6 +896,7 @@ export function createUI(api) {
         case 'level': rise = 0.4 + k * 1.4; size = 28; sc = k < 0.12 ? 0.4 + k * 5 : 1; break;
         default: break;
       }
+      if (rm()) { sc = 1; ox = 0; }
       const s = toScreen(f.x, f.y + rise, f.z); if (!s) continue;
       const a = k > 0.65 ? Math.max(0, (1 - k) / 0.35) : 1;
       octx.globalAlpha = a;
@@ -902,6 +933,27 @@ export function createUI(api) {
     const ig = g.createRadialGradient(0, 0, 0, 0, 0, w.R * sc);
     ig.addColorStop(0, 'rgba(255,255,255,.25)'); ig.addColorStop(1, 'rgba(255,255,255,0)');
     g.fillStyle = ig; g.fill();
+    // 広場と道路はフィールドと同一の座標から一度だけ描く。
+    g.save(); g.clip(); g.lineCap = 'round';
+    for (const [ax,az,bx,bz] of w.paths) {
+      g.beginPath(); g.moveTo(ax*sc,az*sc); g.lineTo(bx*sc,bz*sc);
+      g.strokeStyle = '#42356144'; g.lineWidth = Math.max(4,5*sc); g.stroke();
+      g.strokeStyle = w.theme.path; g.lineWidth = Math.max(2,3.5*sc); g.stroke();
+    }
+    if (w.def.town) {
+      g.fillStyle = dark ? '#3c315e' : '#efe5dd';
+      g.beginPath(); g.arc(0,0,14.5*sc,0,Math.PI*2); g.fill();
+      g.strokeStyle = dark ? '#ffcf84' : '#8ba6db'; g.lineWidth = 1.4; g.stroke();
+      g.beginPath(); g.arc(0,0,10*sc,0,Math.PI*2); g.stroke();
+    }
+    g.restore();
+    g.save();
+    for(let i=0; i<60; i++) {
+      g.rotate(Math.PI/30);
+      g.fillStyle = dark ? '#ffedbc88' : '#665a9855';
+      g.fillRect(-.5,82,1,i%5 ? 2 : 5);
+    }
+    g.restore();
     // 橋
     for (const ex of w.exits) {
       const tgt = MAPS[ex.to];
@@ -946,6 +998,13 @@ export function createUI(api) {
     for (const r of G.remotes.values()) {
       g.fillStyle = '#2fbf6a'; g.strokeStyle = '#fff'; g.lineWidth = 1.2;
       g.beginPath(); g.arc(r.x * sc, r.z * sc, 3.4, 0, Math.PI * 2); g.fill(); g.stroke();
+    }
+    if (waypoint) {
+      g.save(); g.beginPath(); g.moveTo(p.x*sc,p.z*sc); g.lineTo(waypoint.x*sc,waypoint.z*sc);
+      g.setLineDash([3,2]); g.strokeStyle='#704583'; g.lineWidth=2.6; g.stroke();
+      g.strokeStyle='#ffeb90'; g.lineWidth=1.6; g.stroke(); g.setLineDash([]);
+      g.beginPath(); g.arc(waypoint.x*sc,waypoint.z*sc,10,0,Math.PI*2);
+      g.strokeStyle='#ffb533'; g.lineWidth=2.6; g.stroke(); g.restore();
     }
     // 自分：進んでいる向きの矢印
     if (lastPX !== null) { const dx = p.x - lastPX, dz = p.z - lastPZ; if (dx * dx + dz * dz > 0.0004) heading = Math.atan2(dz, dx); }
@@ -1026,7 +1085,7 @@ export function createUI(api) {
         const m = MAPS[mapId];
         return `<div class="row ${country === here ? 'dim' : ''}"><div class="big">${icon('gate')}</div><div class="grow"><b>${esc(m.name)}</b><br><small>${esc(m.galaxy)} › ${esc(m.system)} › ${esc(m.planet)} › ${esc(country)}</small></div>${country === here ? '<span class="badge">いまここ</span>' : `<button class="btn" data-gate="${mapId}">わたる</button>`}</div>`;
       }).join(''), kind, keepScroll);
-    } else if (kind === 'map') show('ワールドマップ', mapHtml(), kind, keepScroll);
+    } else if (kind === 'map') show('ワールドマップ', directions() + mapHtml(), kind, keepScroll);
     else if (kind === 'settings') show('せってい', settingsHtml(), kind, keepScroll);
     if (keepScroll) pbody.scrollTop = st;
   };
@@ -1096,6 +1155,48 @@ export function createUI(api) {
       }).join('');
   }
 
+  // 現在の島だけの道案内。移動先やプレイヤーの操作は書き換えない。
+  let waypoint = null;
+  function places(w) {
+    const result = w.npcs.map(n => ({ ...n, icon: n.kind, name: n.label }));
+    if (w.gate) result.push({ ...w.gate, icon: 'gate', name: '星門' });
+    for (const ex of w.exits) {
+      result.push({ x: ex.dx * ex.er, z: ex.dz * ex.er, name: ex.label, icon: 'map', to: ex.to });
+    }
+    for (const po of w.portals) result.push({ ...po, icon: po.kind === 'dungeon' ? 'dungeon' : 'gate', name: MAPS[po.to]?.name || po.label });
+    if (w.def.boss) result.push({ ...w.def.boss, name: 'ボスの間', icon: 'crown' });
+    return result;
+  }
+  function directions() {
+    const routes = places(G.world).map((spot,i) => {
+      const zone = MAPS[spot.to]?.zone;
+      const travel = zone ? (spot.icon === 'map' ? '橋' : '入口') + '　' : '';
+      const distance = Math.round(Math.hypot(spot.x-G.player.x,spot.z-G.player.z));
+      const label = zone === 'red' ? '危険・' : '';
+      return '<button data-route="'+i+'" aria-pressed="'+(waypoint?.name===spot.name)+'">'+icon(spot.icon)+
+        '<span>'+esc(spot.name)+'<small>'+label+travel+distance+'m</small></span></button>';
+    });
+    return '<div class="routes"><b>'+icon('guide')+' '+esc(G.world.def.name)+'</b><p>行き先を選ぶと、足元に方角と距離が出ます。</p>'+
+      '<div>'+routes.join('')+'</div></div>';
+  }
+  const cancelRoute = $('#route');
+  function setRoute(spot) {
+    waypoint = spot;
+    cancelRoute.hidden = !spot;
+    if (spot) {
+      cancelRoute.innerHTML = icon(spot.icon) + esc(spot.name) + icon('close');
+      cancelRoute.setAttribute('aria-label',spot.name+'への案内をやめる');
+    }
+  }
+  cancelRoute.onclick = () => { setRoute(null); audio.sfx('close'); };
+  mm.onclick = () => ui.togglePanel('map');
+  mm.onkeydown = ev => {
+    if (ev.key === 'Enter' || ev.key === ' ') {
+      ev.preventDefault(); ev.stopPropagation(); mm.click();
+    }
+  };
+
+
   function mapHtml() {
     const here = G.world.id;
     const tree = {};
@@ -1158,6 +1259,11 @@ export function createUI(api) {
     const d = b.dataset;
     const s = G.save;
     let err = null, snd = 'click';
+    if (d.route !== undefined) {
+      const place = places(G.world)[Number(d.route)];
+      setRoute(waypoint?.name === place.name ? null : place);
+      ui.closePanel(true); audio.sfx('tap'); return;
+    }
     if (d.use) { s.cur = Number(d.use); refreshPlayerChar(); ui.buildSkillbar(); ui.updateHUD(); writeSave(); ui.toast(`${G.player.ch.short} に切り替えた`, 'good'); snd = 'warp'; }
     else if (d.unlock) {
       const ch = CHARACTERS.find((c) => c.id === Number(d.unlock));
@@ -1266,6 +1372,20 @@ export function showTitle(save, onStart) {
   t.classList.add('show');
   const list = $('#starter');
   let pick = save ? save.cur : CHARACTERS[0].id;
+  const release = paintSky($('#sky'));
+  $('#dial').innerHTML = dial();
+  t.classList.toggle('still', !!save?.settings.reduceMotion);
+  const preview = () => {
+    const ch = CHARACTERS.find(c => c.id === pick) || CHARACTERS[0];
+    const hero = $('#hero');
+    hero.src = imgUrl(ch) || '';
+    const map = MAPS[save?.map] || MAPS[TOWNS[ch.country]];
+    $('#origin').textContent = (save ? '現在地　' : '出発地　') + (map?.name || ch.country);
+    t.style.setProperty('--aura', ELEMENTS[ch.elements[0]]?.color || '#afccff');
+    if (!save?.settings.reduceMotion && !matchMedia('(prefers-reduced-motion: reduce)').matches)
+      hero.animate?.([{opacity: 0, transform: 'translateY(9px)'}, {opacity: 1, transform: 'none'}], {duration: 310, easing: 'ease-out'});
+  };
+  preview();
   const card = (ch, on, single) => {
     const ecol = ELEMENTS[ch.elements?.[0]]?.color || '#6aa8ff';
     const kit = kitOf(ch);
@@ -1283,33 +1403,36 @@ export function showTitle(save, onStart) {
       </span></button>`;
   };
   if (save) {
+    $('#title-pick').textContent = '冒険をつづける';
     $('#title-name').value = save.name;
     $('#title-sub').innerHTML = `おかえりなさい！ <b>${esc(MAPS[save.map]?.name || '')}</b> からつづきを遊べます`;
     const ch = CHARACTERS.find((c) => c.id === save.cur) || CHARACTERS[0];
     list.innerHTML = card(ch, true, true);
     $('#title-start').textContent = 'つづきから';
   } else {
-    $('#title-sub').textContent = '冒険するキャラをえらんでね。ほかのキャラは町で解放できます';
+    $('#title-sub').textContent = 'ほかのキャラは町のキャラ所で解放できます';
     list.innerHTML = CHARACTERS.map((ch) => card(ch, ch.id === pick)).join('');
     const sel = (b) => {
       pick = Number(b.dataset.id);
+      preview();
       for (const x of list.children) { x.classList.toggle('on', x === b); x.setAttribute('aria-checked', x === b); }
       audio.unlock(); audio.sfx('click');
     };
     list.onclick = (ev) => { const b = ev.target.closest('.starter'); if (b) sel(b); };
     list.onkeydown = (ev) => {
-      if (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') return;
+      if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(ev.key)) return;
       const arr = [...list.children]; const i = arr.findIndex((x) => x.classList.contains('on'));
-      const n = arr[(i + (ev.key === 'ArrowRight' ? 1 : arr.length - 1)) % arr.length];
+      const n = arr[(i + (['ArrowRight', 'ArrowDown'].includes(ev.key) ? 1 : arr.length - 1)) % arr.length];
       sel(n); n.focus(); ev.preventDefault();
     };
   }
   $('#title-online').checked = save ? save.settings.online : true;
   const go = () => {
     const name = ($('#title-name').value || '').trim().slice(0, 12) || 'たびびと';
+    if (t.classList.contains('leaving')) return;
     t.classList.add('leaving');
     audio.unlock(); audio.sfx('warp');
-    setTimeout(() => { t.classList.remove('show', 'leaving'); }, 450);
+    setTimeout(() => { t.classList.remove('show', 'leaving'); release(); }, 450);
     onStart({ name, starter: pick, online: $('#title-online').checked });
   };
   $('#title-start').onclick = go;

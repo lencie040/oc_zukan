@@ -11,7 +11,7 @@ import { enemyTexture, fallbackCharTexture } from './sprites.js';
 import { ZONE_LABEL } from './world.js';
 import {
   bindFx, addEffect, updateEffects, disposeObj, hdr, magicCircle, lightPillar, shockwave, flashDisc, sparkleBurst,
-  poof, dust, slash, telegraphMaterial,
+  poof, dust, slash, telegraphMaterial, impact,
 } from './fx.js';
 import { audio } from './audio.js';
 
@@ -137,7 +137,7 @@ export function loadCharTextures(onProgress) {
       tick(); res();
     }, undefined, () => {
       const tex = fallbackCharTexture(ch);
-      G.charTex.set(ch.id, { tex, aspect: 256 / 384, url: null });
+      G.charTex.set(ch.id, { tex, aspect: 256 / 384, url: tex.image.toDataURL() });
       tick(); res();
     });
   })));
@@ -368,7 +368,7 @@ export function updatePlayer(dt, input) {
     if (Math.abs(mvx) > 0.2) p.bb.face = mvx > 0 ? 1 : -1;
     // 足もとの小さな土けむり
     p.stepT = (p.stepT || 0) - dt;
-    if (p.stepT <= 0 && moved > 0) { p.stepT = 0.32; if (!G.world.theme.dark) dust(p.x - p.dirX * 0.4, p.y, p.z - p.dirZ * 0.4); }
+    if (p.stepT <= 0 && moved > 0 && !G.save.settings.reduceMotion) { p.stepT = 0.32; if (!G.world.theme.dark) dust(p.x - p.dirX * 0.4, p.y, p.z - p.dirZ * 0.4); }
     p.walked = (p.walked || 0) + moved;
     if (p.walked > 8) G.ui.tut?.('move');
   }
@@ -382,7 +382,7 @@ export function updatePlayer(dt, input) {
 
   placeUnit(p);
   animateBillboard(p.bb, dt, p.moving, G.t, moveSpeedOf(p) / 5.5);
-  p.bb.ring.material.color.set(p.buffs.revive ? '#ffd36e' : '#6aa8ff');
+  p.bb.ring.material.color.set(p.buffs.revive ? '#ffd36e' : G.world.theme.dark ? '#ffe2a2' : '#476ed5');
   checkWarp(p);
 }
 
@@ -478,7 +478,7 @@ export function castSlot(slot, free = false) {
   if (Math.abs(a.dx) > 0.1) p.bb.face = a.dx > 0 ? 1 : -1;
   p.bb.lunge = 1;
   p.moveTo = null;
-  G.ui.skillName(sk.name, p.ch.elements?.[0]);
+  G.ui.skillName(sk.name, p.ch.elements?.[0], slot);
   for (const act of sk.acts) runAct(p, act, a, tx, tz);
   // アクティブ使用時のパッシブ
   const ps = p.kit.passive;
@@ -644,6 +644,7 @@ export function hitEnemy(e, power, fx) {
   // 当たった方向へ少しはじかれる（見た目だけ）
   const kd = Math.hypot(e.x - p.x, e.z - p.z) || 1;
   e.bb.kx = (e.x - p.x) / kd * (weak ? 0.45 : 0.28); e.bb.kz = (e.z - p.z) / kd * (weak ? 0.45 : 0.28);
+  impact(e.x, e.y + e.h * .5, e.z, els[0], weak);
   hitSpark(e.x, e.y + e.h * 0.5, e.z, els[0], weak);
   audio.sfx(weak ? 'crit' : 'hit', els[0]);
   if (weak) G.shake(0.08);
@@ -975,7 +976,7 @@ export function beamFx(src, dx, dz, len, width, dur, remote) {
 }
 // 浮かぶ文字（ダメージ・回復・おしらせ）。kind で動き方と見た目を変える（描くのは ui.js）
 export function floater(x, y, z, text, color = '#fff', big = false, kind = 'info', icon = null) {
-  if (G.save?.settings.numbers === false && (kind === 'dmg' || kind === 'resist')) return;
+  if (G.save?.settings.numbers === false && (kind === 'dmg' || kind === 'resist' || kind === 'crit')) return;
   G.floaters.push({ x, y, z, text, icon, color, big, kind, t: 0, vx: rand(-0.7, 0.7), life: big ? 1.5 : kind === 'dmg' || kind === 'resist' ? 0.85 : 1.15 });
 }
 
@@ -1186,7 +1187,7 @@ export function spawnEnemyAttack(ev) {
   }
 }
 
-function inShape(sh, x, z, pad) {
+export function inShape(sh, x, z, pad) {
   const rx = x - sh.x, rz = z - sh.z;
   if (sh.k === 'circle') return Math.hypot(rx, rz) < sh.r + pad;
   if (sh.k === 'cone') {
@@ -1224,8 +1225,7 @@ function updateTelegraphs(dt) {
     if (tg.obj) {
       const k = clamp(1 - tg.t / tg.max, 0, 1);
       const u = tg.obj.userData.mat.uniforms;
-      u.uProg.value = k; u.uTime.value = G.t;
-      tg.obj.scale.setScalar(k < 0.12 ? 0.6 + (k / 0.12) * 0.4 : 1);
+      u.uProg.value = k; u.uTime.value = G.save?.settings.reduceMotion ? 0 : G.t;
     }
     if (tg.t <= 0) {
       tg.fire();

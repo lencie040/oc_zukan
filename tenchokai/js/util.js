@@ -108,13 +108,19 @@ export function starTexture() {
 }
 
 export function ringTexture() {
-  return canvasTexture('ring', 128, 128, (g) => {
-    g.translate(64, 64);
-    g.strokeStyle = 'rgba(255,255,255,1)';
+  return canvasTexture('ring', 256, 256, (g) => {
+    g.translate(128,128);
+    g.strokeStyle = '#fff'; g.fillStyle = '#fff';
     g.lineWidth = 7;
-    g.beginPath(); g.arc(0, 0, 54, 0, Math.PI * 2); g.stroke();
-    g.lineWidth = 2; g.globalAlpha = 0.6;
-    g.beginPath(); g.arc(0, 0, 44, 0, Math.PI * 2); g.stroke();
+    for(let i=0; i<8; i++){
+      g.rotate(Math.PI/4);
+      g.beginPath(); g.arc(0,0,104,.08,Math.PI/4-.08); g.stroke();
+      g.fill(new Path2D('M92 0L104 -9L123 0L104 9Z'));
+    }
+    g.globalAlpha = .75; g.lineWidth = 3;
+    g.beginPath(); g.arc(0,0,86,0,2*Math.PI); g.stroke();
+    g.setLineDash([3,9]); g.lineWidth = 4;
+    g.beginPath(); g.arc(0,0,115,0,2*Math.PI); g.stroke();
   });
 }
 

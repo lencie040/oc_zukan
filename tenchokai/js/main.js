@@ -479,7 +479,7 @@ function bossCheck(dt) {
 // ---------------- ループ ----------------
 let last = performance.now();
 let running = false;
-let titleMode = false, titleA = 0;
+
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, (now - last) / 1000);
@@ -488,7 +488,6 @@ function frame(now) {
   tick(dt);
 }
 function tick(dt) {
-  if (titleMode) { titleTick(dt); return; }
   const input = readInput();
   if (G.player && !G.warping) {
     // 押しっぱなしで移動先を更新（Albion式）
@@ -516,30 +515,6 @@ function tick(dt) {
 let autosaveT = 10;
 addEventListener('beforeunload', () => { writeSave(); net.leave(); });
 
-// タイトルの後ろで、町をゆっくり空撮する
-function startTitleScene(mapId) {
-  const w = buildWorld(mapId, density(), { shadows: gfx() !== 'low' });
-  G.world = w;
-  scene.add(w.group);
-  scene.fog = new THREE.Fog(w.fog, 90, w.theme.dark ? 420 : 700);
-  // 縦長の画面では城が左右に切れないように、正面寄りから始める。
-  titleA = camera.aspect < 0.85 ? 1.39 : 0.75;
-  titleMode = true;
-  running = true;
-}
-function titleTick(dt) {
-  G.t += dt;
-  titleA += dt * 0.022;
-  const w = G.world;
-  const r = w.R * 0.82;
-  camera.position.set(Math.cos(titleA) * r, 30 + Math.sin(titleA * 0.7) * 4, Math.sin(titleA) * r);
-  camera.lookAt(0, 8, -10);
-  w.update(dt, G.t);
-  w.followSun(0, 0, 0);
-  w.setView(camera.position.x * 0.5, 0, camera.position.z * 0.5, pxScale());
-  render();
-}
-
 // ---------------- 起動 ----------------
 const api = {
   loadMap: (id, opts) => loadMap(id, opts),
@@ -562,15 +537,13 @@ async function boot() {
   try { await Promise.race([document.fonts?.load('800 62px "M PLUS Rounded 1c"'), wait(2500)]); } catch { /* */ }
   await Promise.all([
     loadCharTextures((k) => ui.loadingProgress(k)),
-    initIcons(['chara', 'craft', 'shop', 'bank', 'gate', 'dungeon', 'crown',
+    initIcons(['chara', 'craft', 'shop', 'bank', 'gate', 'dungeon', 'crown', 'warning',
       ...Object.values(ITEMS).map(it => it.icon), ...Object.values(KIT_ITEMS).map(it => it.icon)]),
   ]);
   if (params.has('autostart')) {
     ui.hideLoading();
     return start({ name: params.get('name') || 'テスト', starter: Number(params.get('char') || 1), online: !params.has('offline') }, save && !params.has('fresh') ? save : null, true);
   }
-  const ch = save ? charById(save.cur) : null;
-  startTitleScene((ch && TOWNS[ch.country]) || START_MAP);
   ui.hideLoading();
   showTitle(save, (o) => start(o, save));
 }
@@ -586,9 +559,8 @@ async function start(o, save, instant) {
   if (params.get('map') && MAPS[params.get('map')]) { G.save.map = params.get('map'); G.save.x = 0; G.save.z = 8; }
   applyQuality();
   audio.applySettings(G.save.settings);
-  titleMode = false;
-  running = true;
   await loadMap(G.save.map, { via: 'load', instant: !!instant });
+  running = true;
   ui.startGame();
   window.__G = G; // デバッグ用
 }
