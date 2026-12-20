@@ -67,6 +67,69 @@ const M = (x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1, ry = 0) => new THREE.Mat
   new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ry, 0)), new THREE.Vector3(sx, sy, sz));
 
 // ---------------------------------------------------------------------
+// 島の起伏に沿う小さな石や斑点。地形の乱数列とは独立させる。
+function soilTexture() {
+  const tex = canvasTexture('soil', 512, 512, (g, w) => {
+    const rnd = mulberry32(314);
+    g.fillStyle = '#fff'; g.fillRect(0, 0, w, w);
+    for (let i = 0; i < 1400; i++) {
+      const x = 10 + rnd() * (w - 20), y = 10 + rnd() * (w - 20);
+      const size = i < 80 ? 3 + rnd() * 6 : rnd() * 2;
+      g.fillStyle = i < 80 ? '#76629c23' : '#61507919';
+      g.beginPath(); g.ellipse(x, y, size, size * 0.55, rnd() * 3, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#ffffffbb'; g.fillRect(x - size / 2, y - size * 0.4, size, 1.5);
+    }
+  });
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
+// 星図を象ったモザイク。石の色・縁の光・噴水の接地影を一枚に焼く。
+function plazaTexture(village) {
+  return canvasTexture('plaza:' + village, 1536, 1536, (g, w) => {
+    const tau = Math.PI * 2, rnd = mulberry32(17);
+    const blue = village ? '#6ac3b7' : '#89a4da', pale = village ? '#cbf2de' : '#d8e3ff';
+    const ring = (r, width, color) => {
+      g.lineWidth = width; g.strokeStyle = color;
+      g.beginPath(); g.arc(0, 0, r, 0, tau); g.stroke();
+    };
+    g.translate(w / 2, w / 2);
+    g.fillStyle = '#cfbfd2'; g.fillRect(-768, -768, w, w);
+    const stones = ['#fff5ea', '#f9f1ed', '#faf5fc', '#ffefd9', '#f6eaf0'];
+    for (let r = 90; r < 738; r += 54) {
+      const n = Math.round(tau * r / 84);
+      for (let i = 0; i < n; i++) {
+        const a = tau * i / n + r, b = a + tau / n;
+        g.beginPath(); g.arc(0, 0, r, a, b); g.arc(0, 0, r + 54, b, a, true); g.closePath();
+        g.fillStyle = stones[Math.floor(rnd() * stones.length)]; g.fill();
+        g.lineWidth = 3; g.strokeStyle = '#c6b4c99c'; g.stroke();
+        g.beginPath(); g.arc(0, 0, r + 4, a, b); g.strokeStyle = '#ffffffcd'; g.stroke();
+      }
+    }
+    const gold = '#f3c67d';
+    for (const [r, width] of [[230, 24], [570, 12], [724, 50]]) {
+      ring(r, width + 12, gold); ring(r, width + 5, '#fffdf4'); ring(r, width, blue);
+    }
+    ring(755, 10, '#fffaf2'); ring(620, 3, gold);
+    for (let i = 1; i <= 64; i++) {
+      g.rotate(tau / 64);
+      g.fillStyle = '#fff7d8'; g.beginPath();
+      g.moveTo(0, 706); g.lineTo(9, 724); g.lineTo(0, 742); g.lineTo(-9, 724); g.fill();
+      if (i % 4) continue;
+      const tip = i % 8 ? 395 : 548;
+      g.beginPath(); g.moveTo(-51, 229); g.lineTo(0, tip); g.lineTo(51, 229);
+      g.fillStyle = pale; g.fill(); g.strokeStyle = gold; g.lineWidth = 4; g.stroke();
+      g.beginPath(); g.moveTo(0, 230); g.lineTo(0, tip - 12); g.lineTo(48, 230); g.fillStyle = blue; g.fill();
+      g.beginPath(); g.moveTo(0, 573); g.lineTo(12, 608); g.lineTo(42, 620);
+      g.lineTo(12, 632); g.lineTo(0, 667); g.lineTo(-12, 632); g.lineTo(-42, 620); g.lineTo(-12, 608);
+      g.closePath(); g.fillStyle = blue; g.fill(); g.stroke();
+    }
+    const shadow = g.createRadialGradient(0, 0, 166, 0, 0, 253);
+    shadow.addColorStop(0, '#44356899'); shadow.addColorStop(1, '#44356800');
+    g.fillStyle = shadow; g.fillRect(-256, -256, 512, 512);
+  });
+}
+
 export function buildWorld(mapId, quality = 1, opts = {}) {
   const useShadows = opts.shadows !== false;
   const def = MAPS[mapId];
@@ -191,27 +254,18 @@ export function buildWorld(mapId, quality = 1, opts = {}) {
   topGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   topGeo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   topGeo.setIndex(idx); topGeo.computeVertexNormals();
-  const topMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const uv = [];
+  for (let i = 0; i < pos.length; i += 3) uv.push(pos[i] / 10, pos[i + 2] / 10);
+  topGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  const topMat = new THREE.MeshLambertMaterial({ vertexColors: true, map: soilTexture() });
   const top = new THREE.Mesh(topGeo, topMat); top.name = 'ground';
   top.receiveShadow = true;
   group.add(top); disposables.push(topGeo, topMat);
 
   // 町の広場：石だたみの円盤（地面に少しだけ浮かせて置く）
   if (def.town) {
-    const tex = canvasTexture('plaza', 512, 512, (c, w) => {
-      c.translate(w / 2, w / 2);
-      c.fillStyle = th.path; c.beginPath(); c.arc(0, 0, w / 2, 0, Math.PI * 2); c.fill();
-      c.strokeStyle = 'rgba(120,100,160,0.16)'; c.lineWidth = 3;
-      for (let r = 40; r < w / 2; r += 34) {
-        c.beginPath(); c.arc(0, 0, r, 0, Math.PI * 2); c.stroke();
-        const n = Math.round(r / 9);
-        for (let i = 0; i < n; i++) { const a = (i + (r / 34) * 0.5) / n * Math.PI * 2; c.beginPath(); c.moveTo(Math.cos(a) * r, Math.sin(a) * r); c.lineTo(Math.cos(a) * (r + 34), Math.sin(a) * (r + 34)); c.stroke(); }
-      }
-      c.strokeStyle = 'rgba(255,255,255,0.7)'; c.lineWidth = 10; c.beginPath(); c.arc(0, 0, w / 2 - 8, 0, Math.PI * 2); c.stroke();
-      c.strokeStyle = 'rgba(120,100,160,0.25)'; c.lineWidth = 4; c.beginPath(); c.arc(0, 0, w / 2 - 16, 0, Math.PI * 2); c.stroke();
-    });
-    const pg = new THREE.CircleGeometry(14.5, 64);
-    const pm = new THREE.MeshLambertMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    const pg = new THREE.CircleGeometry(14.5, 128);
+    const pm = new THREE.MeshLambertMaterial({ map: plazaTexture(def.town === 'village') });
     const plaza = new THREE.Mesh(pg, pm);
     plaza.rotation.x = -Math.PI / 2; plaza.position.y = islandHeight(0, 0) + 0.04; plaza.receiveShadow = true;
     group.add(plaza); disposables.push(pg, pm);
@@ -320,6 +374,16 @@ export function buildWorld(mapId, quality = 1, opts = {}) {
     trees.push({ x, z, s: 0.8 + rng() * 0.7, c: Math.floor(rng() * th.treeColors.length), ry: rng() * 6.28 });
   }
   if (trees.length) {
+    // 木の根元の陰。影を切っても足元に残るように頂点色に反映する。
+    const colors = topGeo.attributes.color;
+    for (let i = 0; i < colors.count; i++) {
+      let shade = 0;
+      for (const t of trees) {
+        const d2 = (pos[i * 3] - t.x) ** 2 + (pos[i * 3 + 2] - t.z) ** 2;
+        shade = Math.max(shade, 1 - d2 / (12 * t.s * t.s));
+      }
+      if (shade) colors.setXYZ(i, colors.getX(i) * (1 - 0.45 * shade), colors.getY(i) * (1 - 0.3 * shade), colors.getZ(i) * (1 - 0.16 * shade));
+    }
     const geo = treeGeometry(treeKind, th);
     const cave = def.theme.startsWith('cave');
     const mat = toon(0xffffff, { vertexColors: true, ...(cave ? { emissive: 0x2a2060 } : {}) });
@@ -397,23 +461,39 @@ export function buildWorld(mapId, quality = 1, opts = {}) {
       fp.push(x, heightAt(x, z) + 0.18, z);
       cc.set(th.flowers[Math.floor(rng() * th.flowers.length)]); fc.push(cc.r, cc.g, cc.b);
     }
+    // 進路を空けながら道の両脇に花の群生を作る。配置判定や敵の出現位置には影響しない。
+    if (!th.dark && def.theme !== 'glacier') {
+      const fr = mulberry32(def.seed + 98);
+      for (let i = 0; i < R * R * 0.14 * quality; i++) {
+        const x = (fr() * 2 - 1) * R, z = (fr() * 2 - 1) * R;
+        if (Math.hypot(x, z) > R - 6 || (def.town && Math.hypot(x, z) < 16)) continue;
+        const d = pathDist(x, z);
+        if (d < 3 || (d > 7 && fr() > 0.25)) continue;
+        cc.set(th.flowers[Math.floor(fr() * th.flowers.length)]);
+        for (let j = 0; j < 5; j++) {
+          const a = j * 2.4, radius = 0.25 * j;
+          const px = x + Math.cos(a) * radius, pz = z + Math.sin(a) * radius;
+          fp.push(px, heightAt(px, pz) + 0.19, pz); fc.push(cc.r, cc.g, cc.b);
+        }
+      }
+    }
     const fgeo = new THREE.BufferGeometry();
     fgeo.setAttribute('position', new THREE.Float32BufferAttribute(fp, 3));
     fgeo.setAttribute('color', new THREE.Float32BufferAttribute(fc, 3));
-    const fmat = new THREE.PointsMaterial({ size: 0.75, map: flowerTexture(), vertexColors: true, transparent: true, alphaTest: 0.4, depthWrite: true });
+    const fmat = new THREE.PointsMaterial({ size: 1.12, map: flowerTexture(), vertexColors: true, transparent: true, alphaTest: 0.4, depthWrite: true });
     group.add(new THREE.Points(fgeo, fmat)); disposables.push(fgeo, fmat);
   }
 
   // ---- 草のふさ（風でそよぐ） ----
   if (!th.dark && def.theme !== 'glacier') {
     const gr = mulberry32(def.seed + 31);
-    const nG = Math.round(R * R * 0.17 * quality * (def.town ? 0.35 : 1));
+    const nG = Math.round(R * R * 0.42 * quality * (def.town ? 0.35 : 1));
     const list = [];
     for (let tries = 0; list.length < nG && tries < nG * 6; tries++) {
       const a = gr() * 6.28, r = Math.sqrt(gr()) * R, x = Math.cos(a) * r, z = Math.sin(a) * r;
-      if (!freeSpot(x, z, 2.6, 2.4)) continue;
+      if (r > edgeR(a) - 2.6 || (def.town && r < 15) || pathDist(x, z) < 2.4) continue;
       if (noise(x / 11 - 40, z / 11 + 7) < 0.38) continue; // まとまって生える
-      list.push([x, z, 0.7 + gr() * 0.7, gr() * 6.28]);
+      list.push([x, z, 0.42 + gr() * 0.75, gr() * 6.28]);
     }
     if (list.length) {
       const geo = grassGeometry();
@@ -489,7 +569,7 @@ export function buildWorld(mapId, quality = 1, opts = {}) {
   }
 
   // ---- 町の建物 ----
-  if (def.town === 'castle') buildCastleTown(group, rng, heightAt, addObstacle, freeSpot, disposables);
+  if (def.town === 'castle') buildCastleTown(group, rng, heightAt, addObstacle, freeSpot, anims);
   if (def.town === 'village') buildVillage(group, rng, heightAt, addObstacle, freeSpot, disposables, th);
   if (def.town) {
     // 出口と星門への道の両わきに街灯
@@ -1047,8 +1127,12 @@ function nodeMesh(nd) {
 }
 
 // フルリーア王都：白い壁と青い屋根のお城の町
-function buildCastleTown(group, rng, heightAt, addObstacle, freeSpot, disposables) {
+function buildCastleTown(group, rng, heightAt, addObstacle, freeSpot, anims) {
   const wall = toon('#fbf8ff'), roofB = toon('#5b8cff'), roofP = toon('#ff9cc8'), roofL = toon('#b8a8ec'), gold = toon('#ffd36e', { emissive: 0xffc04a, emissiveIntensity: 0.3 });
+  const trim = [];
+  const band = (x, y, z, rad, height, color) => trim.push({
+    geo: new THREE.CylinderGeometry(rad, rad, height, 24), matrix: M(x, y, z), color,
+  });
   // お城（北）
   const castle = new THREE.Group();
   const cz = -50;
@@ -1056,11 +1140,23 @@ function buildCastleTown(group, rng, heightAt, addObstacle, freeSpot, disposable
   const keep = new THREE.Mesh(new THREE.BoxGeometry(14, 10, 8), wall); keep.position.y = 5; castle.add(keep);
   const kroof = new THREE.Mesh(new THREE.ConeGeometry(9, 6, 4), roofB); kroof.position.y = 13; kroof.rotation.y = Math.PI / 4; kroof.scale.z = 0.6; castle.add(kroof);
   for (const [x, z, h] of [[-8, 0, 14], [8, 0, 14], [-4, -3, 18], [4, -3, 18], [0, -4, 22]]) {
+    band(x, h - 0.5, z, 2.02, 0.7, '#fff6e2');
+    band(x, h - 0.9, z, 2.05, 0.18, '#ffcb73');
+    band(x, h + 0.05, z, 2.38, 0.2, '#ffdb8e');
+    for (let j = 0; j < 8; j++) {
+      const a = (j + 0.5) * Math.PI / 4;
+      trim.push({ geo: new THREE.BoxGeometry(0.68, 2, 0.28), color: '#7b89ce', matrix: M(x + Math.sin(a) * 1.78, h - 2.9, z + Math.cos(a) * 1.78, 1, 1, 1, a) });
+    }
     const t = new THREE.Mesh(new THREE.CylinderGeometry(1.8, 2, h, 12), wall); t.position.set(x, h / 2, z); castle.add(t);
     const r = new THREE.Mesh(new THREE.ConeGeometry(2.4, 4.2, 12), roofB); r.position.set(x, h + 2.1, z); castle.add(r);
     const s = new THREE.Mesh(new THREE.OctahedronGeometry(0.6, 0), gold); s.position.set(x, h + 4.8, z); s.scale.y = 1.4; castle.add(s);
   }
   const door = new THREE.Mesh(new THREE.CircleGeometry(2, 16, 0, Math.PI), toon('#8fb4ff')); door.position.set(0, 0.1, 4.05); castle.add(door);
+  for (const x of [-5, -2.5, 0, 2.5, 5]) {
+    trim.push({ geo: new THREE.BoxGeometry(1.3, 3.8, 0.22), matrix: M(x, 7, 4), color: '#8798e3' });
+    trim.push({ geo: new THREE.OctahedronGeometry(0.55), matrix: M(x, 7, 4.13, 1, 1.8, 0.3), color: '#ffe49a' });
+  }
+  castle.add(new THREE.Mesh(merge(trim), toon('#ffffff', { vertexColors: true })));
   group.add(castle);
   for (const x of [-8, -4, 0, 4, 8]) addObstacle(x, cz, 4.2);
   addObstacle(-8, cz + 2, 2.5); addObstacle(8, cz + 2, 2.5);
@@ -1068,9 +1164,49 @@ function buildCastleTown(group, rng, heightAt, addObstacle, freeSpot, disposable
   const f = new THREE.Group();
   f.position.set(0, heightAt(0, 0), 0);
   const basin = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 3.7, 0.8, 24), wall); basin.position.y = 0.4; f.add(basin);
-  const water = new THREE.Mesh(new THREE.CircleGeometry(3.0, 24), new THREE.MeshBasicMaterial({ color: '#bfe6ff' })); water.rotation.x = -Math.PI / 2; water.position.y = 0.82; f.add(water);
-  const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.5, 2.4, 10), wall); pillar.position.y = 1.6; f.add(pillar);
-  const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.7, 0), gold); star.position.y = 3.3; star.scale.y = 1.3; f.add(star);
+  const pool = canvasTexture('pool', 512, 512, (g) => {
+    const water = g.createRadialGradient(220, 210, 20, 256, 256, 258);
+    water.addColorStop(0, '#69bbeb'); water.addColorStop(0.55, '#80e6fa');
+    water.addColorStop(0.9, '#54b4ec'); water.addColorStop(1, '#5479b8');
+    g.fillStyle = water; g.fillRect(0, 0, 512, 512);
+    const rand = mulberry32(88);
+    g.strokeStyle = '#ffffff99'; g.lineWidth = 3;
+    for (let i = 0; i < 95; i++) {
+      const a = rand() * Math.PI * 2;
+      g.beginPath(); g.arc(256, 256, 36 + rand() * 215, a, a + rand() * 0.25); g.stroke();
+    }
+  });
+  const water = new THREE.Mesh(new THREE.CircleGeometry(3.0, 64), new THREE.MeshBasicMaterial({ map: pool }));
+  water.rotation.x = -Math.PI / 2; water.position.y = 0.82; f.add(water);
+  const trimRing = (r, width, y, mat) => {
+    const m = new THREE.Mesh(new THREE.TorusGeometry(r, width, 8, 64), mat);
+    m.rotation.x = -Math.PI / 2; m.position.y = y; f.add(m);
+  };
+  trimRing(3.21, 0.21, 0.83, wall); trimRing(3.45, 0.07, 0.58, gold);
+  trimRing(0.94, 0.15, 2.26, gold); trimRing(0.74, 0.14, 1.03, roofB);
+  const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.75, 1.5, 10), wall); pillar.position.y = 1.55; f.add(pillar);
+  const bowl = new THREE.Mesh(new THREE.CylinderGeometry(1, 0.35, 0.6, 16), wall); bowl.position.y = 2; f.add(bowl);
+  const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.69), gold); star.scale.y = 1.4; f.add(star);
+  // 八方向の放物線を1メッシュにまとめ、水しぶきの波紋を広げる。
+  const jets = [], ripples = [];
+  const foam = new THREE.MeshBasicMaterial({ color: '#e6ffff', transparent: true, depthWrite: false });
+  const rippleGeo = new THREE.RingGeometry(0.9, 1, 32);
+  for (let i = 0; i < 8; i++) {
+    const a = i * Math.PI / 4;
+    const point = (r, y) => new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r);
+    const arc = new THREE.QuadraticBezierCurve3(point(0.77, 2.34), point(1.7, 3.3), point(2.32, 0.82));
+    jets.push({ geo: new THREE.TubeGeometry(arc, 18, 0.053, 6, false), color: '#a7eeff' });
+    const ripple = new THREE.Mesh(rippleGeo, foam);
+    ripple.rotation.x = -Math.PI / 2; ripple.position.copy(point(2.32, 0.84)); f.add(ripple); ripples.push(ripple);
+  }
+  f.add(new THREE.Mesh(merge(jets), new THREE.MeshBasicMaterial({ vertexColors: true })));
+  anims.push(t => {
+    star.rotation.y = t * 0.8; star.position.y = 3.55 + Math.sin(t * 2) * 0.09;
+    water.rotation.z = t * 0.12;
+    const u = t % 1;
+    foam.opacity = 1 - u;
+    for (const m of ripples) m.scale.setScalar(0.1 + 0.54 * u);
+  });
   group.add(f); addObstacle(0, 0, 3.6);
   // 家
   const roofs = [roofB, roofP, roofL];
@@ -1084,7 +1220,10 @@ function buildCastleTown(group, rng, heightAt, addObstacle, freeSpot, disposable
     h.rotation.y = Math.atan2(-x, -z);
     const w = 4 + rng() * 2, d = 4 + rng() * 2, ht = 3 + rng() * 1.6;
     const b = new THREE.Mesh(new THREE.BoxGeometry(w, ht, d), wall); b.position.y = ht / 2; h.add(b);
-    const rf = new THREE.Mesh(new THREE.ConeGeometry(Math.max(w, d) * 0.8, 2.6, 4), roofs[n % 3]); rf.position.y = ht + 1.3; rf.rotation.y = Math.PI / 4; h.add(rf);
+    const rf = new THREE.Mesh(new THREE.ConeGeometry(1, 2.6, 4).rotateY(Math.PI / 4), roofs[n % 3]);
+    rf.scale.set((w + 0.8) / Math.SQRT2, 1, (d + 0.8) / Math.SQRT2); rf.position.y = ht + 1.3; h.add(rf);
+    const eaves = new THREE.Mesh(new THREE.BoxGeometry(w + 0.55, 0.2, d + 0.55), gold);
+    eaves.position.y = ht - 0.08; h.add(eaves);
     const dr = new THREE.Mesh(new THREE.PlaneGeometry(1, 1.6), toon('#c9b6ff')); dr.position.set(0, 0.8, d / 2 + 0.01); h.add(dr);
     const wd = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.8), toon('#bfe6ff', { emissive: 0x99ccff, emissiveIntensity: 0.3 })); wd.position.set(w / 4, ht * 0.65, d / 2 + 0.01); h.add(wd);
     group.add(h);

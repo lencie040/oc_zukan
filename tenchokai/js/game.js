@@ -168,7 +168,7 @@ export function makeBillboard(tex, height, aspect, ringColor) {
   }
   return {
     root, sprite, mat, w, h: height, ring, shadow: sh, shBase, face: 1,
-    hurt: 0, lunge: 0, hop: 0, pop: 0, land: 0, flash: 0, kx: 0, kz: 0, tilt: 0, down: 0, charge: 0, hl: 0,
+    stride: 0, gait: 0, hurt: 0, lunge: 0, hop: 0, pop: 0, land: 0, flash: 0, kx: 0, kz: 0, tilt: 0, down: 0, charge: 0, hl: 0,
   };
 }
 
@@ -182,12 +182,17 @@ function animateBillboard(b, dt, moving, t, speed = 1) {
   // 出てきたとき・着いたときの「ぽよん」
   let popS = 1;
   if (b.pop > 0) { b.pop = Math.max(0, b.pop - dt * 2.4); popS = easeOutBack(1 - b.pop); }
-  // 歩くと上下にはずんで、左右にゆれる
-  const walk = t * 9 * speed;
-  const bob = moving ? Math.abs(Math.sin(walk)) * 0.18 : 0;
-  b.tilt += ((moving ? Math.sin(walk) * 0.075 : 0) - b.tilt) * Math.min(1, dt * 12);
-  const squash = moving ? Math.sin(walk * 2) * 0.035 : Math.sin(t * 2.2) * 0.018;
-  const landSq = Math.sin(b.land * Math.PI) * 0.2;
+  // 足取りは速度の変化をまたいで連続させ、停止時はゆっくり戻す。
+  const motion = G.save?.settings.reduceMotion ? 0 : 1;
+  const player = !!b.ring;
+  b.gait = lerp(b.gait, moving ? motion : 0, 1 - Math.exp(-dt * 18));
+  b.stride += dt * 9 * speed * b.gait;
+  const step = Math.sin(b.stride) * b.gait;
+  const bob = Math.abs(step) * (player ? 0.045 : 0.18);
+  b.tilt = lerp(b.tilt, step * (player ? 0.018 : 0.075), 1 - Math.exp(-dt * 12));
+  const squash = Math.sin(b.stride * 2) * b.gait * (player ? 0.007 : 0.035)
+    + Math.sin(t * 2.2) * (1 - b.gait) * (player ? 0.006 : 0.018) * motion;
+  const landSq = Math.sin(b.land * Math.PI) * (player ? 0.055 : 0.2) * motion;
   // ノックバック（見た目だけ）
   const kd = Math.exp(-dt * 10); b.kx *= kd; b.kz *= kd;
   b.sprite.position.set(b.kx, bob + b.hop, b.kz);
@@ -277,6 +282,12 @@ export function updatePlayer(dt, input) {
   const p = G.player; if (!p) return;
   for (const k in p.cds) p.cds[k] = Math.max(0, p.cds[k] - dt);
   for (const k in p.buffs) { const b = p.buffs[k]; if (b && b.t > 0) b.t -= dt; }
+
+  const depth = p.buffs.depth;
+  if (depth && depth.t <= 1e-8) {
+    if (--depth.stacks > 0) depth.t += p.kit.passive.decay;
+    else delete p.buffs.depth;
+  }
 
   if (p.dead) { animateBillboard(p.bb, dt, false, G.t); return; }
 
@@ -469,8 +480,12 @@ export function castSlot(slot, free = false) {
   p.moveTo = null;
   G.ui.skillName(sk.name, p.ch.elements?.[0]);
   for (const act of sk.acts) runAct(p, act, a, tx, tz);
-  // パッシブ「もう一回」
+  // アクティブ使用時のパッシブ
   const ps = p.kit.passive;
+  if (!free && ps?.kind === 'depth' && slot === 'q') {
+    const stacks = Math.min(ps.max, (p.buffs.depth?.stacks || 0) + 1);
+    p.buffs.depth = { stacks, t: ps.decay };
+  }
   if (!free && ps && ps.kind === 'recast' && ps.slot === slot && Math.random() < ps.chance) {
     p.queue.push({ slot });
     G.ui.skillName(ps.name + '！ もう一回！', p.ch.elements?.[1] || p.ch.elements?.[0]);
@@ -483,7 +498,7 @@ function runAct(p, act, a, tx, tz) {
   const e0 = el?.[0];
   switch (act.kind) {
     case 'shot':
-      spawnProjectile({ x: p.x, z: p.z, dx: a.dx, dz: a.dz, speed: act.speed || 24, range: act.range, power: act.power, mine: true, el, look: act.look, src: p });
+      spawnProjectile({ x: p.x, z: p.z, dx: a.dx, dz: a.dz, speed: act.speed || 24, range: act.range, power: act.power, mine: true, el, look: act.look, radius: act.radius, src: p });
       emitCast({ k: 'shot', x: p.x, z: p.z, dx: a.dx, dz: a.dz, sp: act.speed || 24, r: act.range, look: act.look, el: e0 });
       break;
     case 'barrage': {
@@ -535,6 +550,18 @@ function runAct(p, act, a, tx, tz) {
       burstFx(cx, cz, act.radius, e0);
       emitCast({ k: 'circle', x: cx, z: cz, r: act.radius, el: e0 });
       audio.sfx('boom'); G.shake(0.2);
+      break;
+    }
+    case 'blind': {
+      for (const e of G.enemies.values()) {
+        if (e.dead || Math.hypot(e.x - p.x, e.z - p.z) > act.radius) continue;
+        const fx = { blind: act.dur };
+        if (G.net.authority) applyEnemyDamage(e, 0, fx, G.pid);
+        else G.net.toHost({ t: 'dmg', e: e.id, v: 0, fx });
+        p.lastCombat = G.t;
+      }
+      eclipseFx(p.x, p.z, act.radius);
+      emitCast({ k: 'blind', x: p.x, z: p.z, r: act.radius });
       break;
     }
     case 'field': {
@@ -602,7 +629,8 @@ export function hitEnemy(e, power, fx) {
   if (!p || e.dead) return;
   const els = p.ch.elements || [];
   const mult = elemMult(els, e.def.el);
-  let dmg = Math.round(power * p.st.atkF * mult * (1 - e.defR) * rand(0.9, 1.1));
+  const atk = p.st.atkF * (1 + (p.buffs.depth?.stacks || 0) / 10);
+  let dmg = Math.round(power * atk * mult * (1 - e.defR) * rand(0.9, 1.1));
   if (power > 0) dmg = Math.max(1, dmg);
   const f = { ...fx };
   if (hasEl(els, '氷')) f.slow = 0.25;
@@ -762,6 +790,31 @@ function updateFields(dt) {
 //  弾
 // ---------------------------------------------------------------------
 // 弾の絵（属性の色で塗って、ふちを線画にする）
+function eclipseFx(x, z, radius) {
+  const tex = canvasTexture('fx:eclipse', 512, 512, (g) => {
+    g.translate(256, 256);
+    const haze = g.createRadialGradient(0, 0, 35, 0, 0, 256);
+    haze.addColorStop(0, '#28175522'); haze.addColorStop(0.84, '#401c84bc'); haze.addColorStop(1, '#995cff55');
+    g.fillStyle = haze; g.beginPath(); g.arc(0, 0, 256, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = '#efd6ff'; g.lineWidth = 3;
+    for (const r of [205, 212, 252]) { g.beginPath(); g.arc(0, 0, r, 0, Math.PI * 2); g.stroke(); }
+    g.fillStyle = '#fff2bd';
+    for (let i = 0; i < 24; i++) {
+      g.rotate(Math.PI / 12); g.beginPath();
+      g.moveTo(0, 198); g.lineTo(7, 230); g.lineTo(0, 252); g.lineTo(-7, 230); g.fill();
+      g.beginPath(); g.arc(0, 144, 60, 0, Math.PI * 2); g.stroke();
+    }
+  });
+  const m = new THREE.Mesh(shadowGeo, new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: false }));
+  m.position.set(x, G.world.heightAt(x, z) + 0.1, z);
+  m.rotation.x = -Math.PI / 2; m.renderOrder = -4;
+  addEffect(m, 1.15, (f, dt, k) => {
+    m.scale.setScalar(radius * 2 * (1 - Math.pow(1 - k, 12)));
+    m.material.opacity = 1 - k * k;
+  });
+  sparkleBurst(x, m.position.y + 1, z, '#d8acff', 22, 8, 0.8, 0.55);
+}
+
 function bulletTexture(kind, color) {
   return canvasTexture('bullet:' + kind + color, 96, 96, (g) => {
     g.translate(48, 48);
@@ -769,6 +822,16 @@ function bulletTexture(kind, color) {
     gl.addColorStop(0, color + 'aa'); gl.addColorStop(1, color + '00');
     g.fillStyle = gl; g.beginPath(); g.arc(0, 0, 46, 0, Math.PI * 2); g.fill();
     g.beginPath();
+    if (kind === 'eclipse') {
+      const core = g.createRadialGradient(-8, -9, 3, 0, 0, 30);
+      core.addColorStop(0, '#c68eff'); core.addColorStop(0.5, '#542b98'); core.addColorStop(1, '#160f43');
+      g.arc(0, 0, 29, 0, 2 * Math.PI); g.fillStyle = core; g.fill();
+      g.lineWidth = 2; g.strokeStyle = '#ffe6ad'; g.stroke();
+      g.beginPath(); g.arc(0, 0, 22, 0.3, Math.PI * 1.4);
+      g.quadraticCurveTo(-11, 13, 21, 6); g.fillStyle = '#fff4d7'; g.fill();
+      g.beginPath(); g.ellipse(0, 0, 39, 13, -0.5, 0, Math.PI * 2); g.stroke();
+      return;
+    }
     if (kind === 'star') {
       for (let i = 0; i < 10; i++) { const r = i % 2 ? 11 : 27, a = -Math.PI / 2 + i * Math.PI / 5; g.lineTo(Math.cos(a) * r, Math.sin(a) * r); }
       g.closePath();
@@ -785,9 +848,9 @@ export function spawnProjectile(o) {
   const el = Array.isArray(o.el) ? o.el[0] : o.el;
   const enemy = o.team === 'enemy';
   const color = enemy ? '#ff6b8a' : (ELEMENTS[el]?.color || '#ffffff');
-  const mat = new THREE.SpriteMaterial({ map: bulletTexture(o.look === 'star' ? 'star' : 'orb', color), color: hdr('#ffffff', enemy ? 1.05 : 1.3), transparent: true, depthWrite: false });
+  const mat = new THREE.SpriteMaterial({ map: bulletTexture(o.look === 'star' || o.look === 'eclipse' ? o.look : 'orb', color), color: hdr('#ffffff', enemy ? 1.05 : 1.3), transparent: true, depthWrite: false });
   const s = new THREE.Sprite(mat);
-  const size = o.size || (o.look === 'star' ? 1.1 : 0.9);
+  const size = o.size || (o.look === 'eclipse' ? 4 : o.look === 'star' ? 1.1 : 0.9);
   s.scale.setScalar(size);
   const halo = new THREE.Sprite(trailMatBase.clone());
   halo.material.color = hdr(color, 1.4); halo.material.opacity = 0.55;
@@ -824,7 +887,7 @@ function updateProjectiles(dt) {
       pr.dx = lerp(pr.dx, dx / d, Math.min(1, dt * 10)); pr.dz = lerp(pr.dz, dz / d, Math.min(1, dt * 10));
       const l = Math.hypot(pr.dx, pr.dz) || 1; pr.dx /= l; pr.dz /= l;
     }
-    const step = pr.speed * dt;
+    const step = Math.min(pr.speed * dt, pr.range - pr.traveled);
     pr.x += pr.dx * step; pr.z += pr.dz * step; pr.traveled += step;
     const gy = G.world.heightAt(pr.x, pr.z) + 1.1;
     pr.y = lerp(pr.y, gy, Math.min(1, dt * 8));
@@ -836,18 +899,18 @@ function updateProjectiles(dt) {
       const j = (k + 1) * 6;
       if (pr.hist.length > j + 2) { t.visible = true; t.position.set(pr.hist[j], pr.hist[j + 1], pr.hist[j + 2]); }
     });
-    let dead = pr.traveled > pr.range;
+    let dead = false;
     if (!dead && pr.mine) {
       for (const e of G.enemies.values()) {
         if (e.dead) continue;
-        if (Math.hypot(e.x - pr.x, e.z - pr.z) < e.radius + 0.35) { hitEnemy(e, pr.power, pr.fx || {}); dead = true; break; }
+        if (Math.hypot(e.x - pr.x, e.z - pr.z) < e.radius + (pr.radius ?? 0.35)) { hitEnemy(e, pr.power, pr.fx || {}); dead = true; break; }
       }
     }
     if (!dead && pr.team === 'enemy' && p && !p.dead) {
       if (Math.hypot(p.x - pr.x, p.z - pr.z) < 0.75) { damagePlayer(pr.power, pr.el); hitSpark(p.x, p.y + 1, p.z, pr.el?.[0]); dead = true; }
     }
-    if (dead) {
-      if (pr.traveled > pr.range) sparkleBurst(pr.x, pr.y, pr.z, pr.color, 4, 2, 0.3, 0.35); // 消えるときも小さくはじける
+    if (dead || pr.traveled >= pr.range) {
+      if (!dead) sparkleBurst(pr.x, pr.y, pr.z, pr.color, 4, 2, 0.3, 0.35); // 消えるときも小さくはじける
       removeProjectile(pr);
       G.projectiles.splice(i, 1);
     }
@@ -941,7 +1004,7 @@ export function createEnemy(sp) {
     hp: st.maxHp, maxHp: st.maxHp, power: st.power, defR: st.defR, exp: st.exp,
     radius: def.size * 0.55, h: def.size * 1.6,
     state: 'idle', target: null, atkCd: rand(0.5, 1.5), wanderT: rand(1, 4), wx: sp.x, wz: sp.z,
-    respawn: sp.respawn || 25, respawnT: 0, dead: false, slowT: 0, stunT: 0, contrib: new Set(),
+    respawn: sp.respawn || 25, respawnT: 0, dead: false, blindT: 0, slowT: 0, stunT: 0, contrib: new Set(),
     hpShowT: 0, bb, phase: 0, summoned: sp.summoned || false, burnT: 0, burn: 0,
   };
   G.scene.add(bb.root);
@@ -976,6 +1039,7 @@ function simulateEnemies(dt) {
       continue;
     }
     if (e.burnT > 0) { e.burnT -= dt; e.burnAcc = (e.burnAcc || 0) + dt; if (e.burnAcc >= 1) { e.burnAcc = 0; applyEnemyDamage(e, e.burn, {}, null); if (e.dead) continue; } }
+    e.blindT = Math.max(0, e.blindT - dt);
     e.slowT = Math.max(0, e.slowT - dt);
     if (e.stunT > 0) { e.stunT -= dt; continue; }
     e.atkCd -= dt;
@@ -1009,7 +1073,7 @@ function simulateEnemies(dt) {
     const range = e.def.range;
     if (e.windup) continue;
     if (d > range * 0.9) moveEnemyToward(e, tgt.x, tgt.z, dt, 1);
-    if (d <= range && e.atkCd <= 0) enemyAttack(e, tgt);
+    if (e.blindT <= 0 && d <= range && e.atkCd <= 0) enemyAttack(e, tgt);
   }
 }
 
@@ -1174,6 +1238,7 @@ export function applyEnemyDamage(e, v, fx, pid) {
   e.hp -= v;
   e.hpShowT = 5;
   if (pid) e.contrib.add(pid);
+  if (fx?.blind) e.blindT = Math.max(e.blindT, Math.min(4, fx.blind));
   if (fx?.slow) e.slowT = 1.5;
   if (fx?.stun) e.stunT = Math.max(e.stunT, e.boss ? fx.stun * 0.5 : fx.stun);
   if (fx?.burn) { e.burnT = 3; e.burn = fx.burn; }
@@ -1188,7 +1253,7 @@ export function applyEnemyDamage(e, v, fx, pid) {
 
 function respawnEnemy(e) {
   e.dead = false; e.hp = e.maxHp; e.x = e.sx; e.z = e.sz; e.state = 'idle'; e.target = null; e.contrib.clear();
-  e.bb.root.visible = true; e.bb.mat.opacity = 1; e.stunT = 0; e.slowT = 0; e.windup = 0;
+  e.bb.root.visible = true; e.bb.mat.opacity = 1; e.stunT = 0; e.blindT = 0; e.slowT = 0; e.windup = 0;
   resetEnemyLook(e);
   G.net.broadcast({ t: 'spawn', e: enemySnapshotFull(e) });
 }
@@ -1396,6 +1461,7 @@ export function remoteCast(c) {
     }
     case 'melee': meleeFx(c.x, c.z, c.dx, c.dz, c.r, c.el); break;
     case 'cone': coneFx(c.x, c.z, c.dx, c.dz, c.r, c.ang, c.el); break;
+    case 'blind': eclipseFx(c.x, c.z, c.r); break;
     case 'circle': burstFx(c.x, c.z, c.r, c.el); break;
     case 'beam': if (r) beamFx(r, c.dx, c.dz, c.r, c.w, c.d, true); break;
     case 'field': addField({ x: c.x, z: c.z, r: c.r, t: c.d, buff: c.buff, owner: c.from }); break;
@@ -1412,35 +1478,36 @@ function emitCast(c) {
 //  ネットワーク用のスナップショット
 // ---------------------------------------------------------------------
 export function enemySnapshotFull(e) {
-  return { id: e.id, type: e.type, lv: e.lv, x: +e.x.toFixed(2), z: +e.z.toFixed(2), sx: e.sx, sz: e.sz, hp: Math.round(e.hp), dead: e.dead, summoned: e.summoned, respawn: e.respawn };
+  return { id: e.id, type: e.type, lv: e.lv, x: +e.x.toFixed(2), z: +e.z.toFixed(2), sx: e.sx, sz: e.sz, hp: Math.round(e.hp), dead: e.dead, blindT: e.blindT, summoned: e.summoned, respawn: e.respawn };
 }
 export function enemySnapshots() {
   const out = [];
-  for (const e of G.enemies.values()) out.push([e.id, +e.x.toFixed(2), +e.z.toFixed(2), Math.round(e.hp), e.dead ? 1 : 0, e.stunT > 0 ? 1 : 0, e.bb.face]);
+  for (const e of G.enemies.values()) out.push([e.id, +e.x.toFixed(2), +e.z.toFixed(2), Math.round(e.hp), e.dead ? 1 : 0, e.stunT > 0 ? 1 : 0, e.bb.face, +e.blindT.toFixed(2)]);
   return out;
 }
 export function applyEnemySnapshots(list) {
   const ids = new Set(list.map((r) => r[0]));
   for (const [id, e] of G.enemies) if (!ids.has(id)) { G.scene.remove(e.bb.root); G.enemies.delete(id); }
-  for (const [id, x, z, hp, dead, stun, face] of list) {
+  for (const [id, x, z, hp, dead, stun, face, blindT = 0] of list) {
     const e = G.enemies.get(id);
     if (!e) continue;
     e.tx = x; e.tz = z;
     if (!e.dead && dead) { e.dead = true; e.dieT = 0.6; }
     if (e.dead && !dead) { e.dead = false; e.x = x; e.z = z; resetEnemyLook(e); }
     if (hp < e.hp - 0.5) e.hpShowT = 4;
-    e.hp = hp; e.stunned = !!stun; e.bb.face = face;
+    e.hp = hp; e.stunned = !!stun; e.blindT = blindT; e.bb.face = face;
   }
 }
 export function replaceEnemies(list) {
   clearEnemies();
   for (const s of list) {
     const e = createEnemy({ id: s.id, type: s.type, x: s.x, z: s.z, lv: s.lv, summoned: s.summoned, respawn: s.respawn });
-    e.sx = s.sx; e.sz = s.sz; e.hp = s.hp; e.dead = s.dead;
+    e.sx = s.sx; e.sz = s.sz; e.hp = s.hp; e.dead = s.dead; e.blindT = s.blindT || 0;
     if (e.dead) e.bb.root.visible = false;
   }
 }
 
+const blindColor = new THREE.Color('#7747bd');
 function updateEnemyVisuals(dt) {
   const auth = G.net.authority;
   for (const e of G.enemies.values()) {
@@ -1474,6 +1541,7 @@ function updateEnemyVisuals(dt) {
     e.bb.root.position.set(e.x, e.y, e.z);
     e.bb.hlT = G.hover?.obj === e || G.player?.target === e ? 1 : 0;
     animateBillboard(e.bb, dt, e.moving, G.t + e.sx, 0.8);
+    if (e.blindT > 0) e.bb.mat.color.multiplyScalar(0.65).lerp(blindColor, 0.4);
     if (e.stunT > 0 || e.stunned) e.bb.mat.rotation = Math.sin(G.t * 20) * 0.08;
     e.moving = false;
   }

@@ -2,7 +2,7 @@
 //  天鳥界オンライン — ゲームデータ
 //  スプレッドシート「天鳥界」のキャラ情報はここに書き写してあります。
 //  キャラを増やすときは CHARACTERS に1件足して、
-//  イラストを リポジトリの「天鳥界/」フォルダ に「0003.png」のように置くだけでOK。
+//  イラストを リポジトリの「天鳥界/」フォルダ に「0004.png」のように置くだけでOK。
 //  kit（スキルの動き）を書かなければ、属性とステータスから自動で作られます。
 // =====================================================================
 
@@ -108,10 +108,37 @@ export const CHARACTERS = [
       passive: { name: 'ネメシス', kind: 'recast', slot: 'q', chance: 0.3 },
     },
   },
+  {
+    id: 3,
+    name: '闇夜の舞踏会 グラムシェー',
+    short: 'グラムシェー',
+    kana: 'やみよのぶとうかい ぐらむしぇー',
+    rank: 'SS', cost: 4.3,
+    world: '天鳥界', galaxy: 'ハニョ銀河', system: 'ハニョ星系', planet: 'ハニョ星', country: 'レー国',
+    stats: { hp: 75, atk: 73, def: 45, com: 67, spd: 42, int: 180 },
+    elements: ['闇', '飛'],
+    img: '0003.png', height: 3.1,
+    text: {
+      active: '「暗がりの城」自身の周囲7mの敵に4秒間、暗闇を付与する。暗闇の敵は新たな攻撃を開始できない。',
+      passive: '「真宵の深度」アクティブを使うたびに攻撃力が1.1倍、1.2倍…と最大1.5倍まで上がる。使わない間は10秒ごとに1段階下がる。',
+      special: '「ナイト・オブ・ルチノー・ビヨンド」専用武器「御伽噺の闇」を1つ手にいれる',
+      weapon: '「御伽噺の闇」前方13mへ威力10の大きな弾幕を1つ放つ',
+    },
+    kit: {
+      basic: { kind: 'shot', range: 10, power: 20, speed: 22 },
+      q: { name: '暗がりの城', cd: 9, en: 22, acts: [{ kind: 'blind', radius: 7, dur: 4 }] },
+      w: { name: '御伽噺の闇', item: 'otogi', cd: 0.25, en: 0, acts: [
+        { kind: 'shot', range: 13, power: 10, speed: 16, look: 'eclipse', radius: 1.2 },
+      ] },
+      e: { name: 'ナイト・オブ・ルチノー・ビヨンド', cd: 18, en: 25, acts: [{ kind: 'grant', item: 'otogi', max: 99 }] },
+      passive: { name: '真宵の深度', kind: 'depth', max: 5, decay: 10 },
+    },
+  },
 ];
 
 // 専用武器などのキャラ持ち物
 export const KIT_ITEMS = {
+  otogi: { name: '御伽噺の闇', icon: '🌘' },
   nanisuru: { name: 'なにするのです！？', icon: '🪄' },
 };
 

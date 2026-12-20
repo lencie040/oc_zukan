@@ -26,11 +26,12 @@ const NPC_INFO = {
   gate: { icon: '🌀', name: '星門', verb: '星門をひらく' },
 };
 const PANEL_ICON = { chara: '👤', charaView: '👤', craft: '⚒️', shop: '💰', bank: '📦', bag: '🎒', gate: '🌀', map: '🗺️', settings: '⚙️' };
-const ACT_ICON = { shot: '🎯', barrage: '✨', leap: '💨', beam: '⚡', cone: '🌀', circle: '💥', field: '🪄', grant: '🎁', melee: '⚔️' };
+const ACT_ICON = { blind: '🌑', shot: '🎯', barrage: '✨', leap: '💨', beam: '⚡', cone: '🌀', circle: '💥', field: '🪄', grant: '🎁', melee: '⚔️' };
 
 // ---------------------------------------------------------------------
 //  ステータスのレーダー（六角形）
 // ---------------------------------------------------------------------
+const RADAR_MAX = Math.max(...CHARACTERS.flatMap(c => Object.values(c.stats)));
 const RADAR_KEYS = ['hp', 'atk', 'def', 'spd', 'int', 'com'];
 export function radarSvg(stats, color = '#6aa8ff', size = 132) {
   const c = size / 2, R = size / 2 - 20, n = RADAR_KEYS.length;
@@ -39,7 +40,7 @@ export function radarSvg(stats, color = '#6aa8ff', size = 132) {
   let s = `<svg class="radar" viewBox="0 0 ${size} ${size}" aria-hidden="true">`;
   for (const k of [1, 0.66, 0.33]) s += `<polygon points="${poly(R * k)}" fill="${k === 1 ? 'rgba(255,255,255,.7)' : 'none'}" stroke="#d9cffb" stroke-width="1"/>`;
   RADAR_KEYS.forEach((_, i) => { const [x, y] = pt(i, R); s += `<line x1="${c}" y1="${c}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" stroke="#e6defd" stroke-width="1"/>`; });
-  const data = RADAR_KEYS.map((k, i) => pt(i, R * Math.max(0.1, Math.min(1, (stats[k] || 0) / 130))).map((v) => v.toFixed(1)).join(',')).join(' ');
+  const data = RADAR_KEYS.map((k, i) => pt(i, R * Math.max(0.1, Math.min(1, (stats[k] || 0) / RADAR_MAX))).map((v) => v.toFixed(1)).join(',')).join(' ');
   s += `<polygon points="${data}" fill="${color}" fill-opacity=".38" stroke="${color}" stroke-width="2" stroke-linejoin="round"/>`;
   RADAR_KEYS.forEach((k, i) => {
     const [x, y] = pt(i, R + 11);
@@ -448,6 +449,8 @@ export function createUI(api) {
     $('#silver').textContent = Math.round(silverShown).toLocaleString();
     const bf = [];
     const sec = (t) => (t > 0 && t < 99 ? `<i>${Math.ceil(t)}</i>` : '');
+    const depth = p.buffs.depth;
+    if (depth) bf.push(`<span class="buff depth" title="真宵の深度 · 次の段階低下まで">攻撃×${(1 + depth.stacks / 10).toFixed(1)} <i>${Math.ceil(depth.t)}秒</i></span>`);
     if (p.buffs.speed?.t > 0 && p.buffs.speed.mul > 1) bf.push(`<span class="buff good" title="移動速度アップ">💨×${p.buffs.speed.mul}</span>`);
     if (p.buffs.revive) bf.push(`<span class="buff gold" title="倒れても一度だけ立ち上がる">✨復活${Math.round(p.buffs.revive.p * 100)}%</span>`);
     if (p.buffs.slow?.t > 0) bf.push(`<span class="buff bad" title="移動が遅くなる">🐌スロー${sec(p.buffs.slow.t)}</span>`);
@@ -769,13 +772,14 @@ export function createUI(api) {
       const frac = e.hp / e.maxHp;
       if (e._tr === undefined || frac > e._tr) e._tr = frac; else e._tr = Math.max(frac, e._tr - dt * 0.55);
       const stun = e.stunT > 0 || e.stunned;
-      if (!(hov || tgt || e.hpShowT > 0 || e.boss || stun)) continue;
+      if (!(hov || tgt || e.hpShowT > 0 || e.boss || stun || e.blindT > 0)) continue;
       const s = headScreen(e.x, e.y, e.z, e.h + 0.2); if (!s) continue;
       const w = e.boss ? 120 : 62;
       const by = s[1] - 8;
       hpBar(s[0], by, w, e.boss ? 7 : 5, frac, e._tr, tgt ? '#ff5d73' : '#ff8fa3');
       if (hov || tgt || e.boss) outlined(`${e.def.name}  Lv${e.lv}`, s[0], by - 3, lvColor(e.lv - p.cs.lv), e.boss ? 14 : 11.5);
       if (tgt) arrow(s[0], by - (e.boss ? 30 : 26) - Math.abs(Math.sin(T * 5)) * 5, Math.PI / 2, 9, '#ff5d73');
+      if (e.blindT > 0) outlined('暗闇 ' + Math.ceil(e.blindT) + '秒', s[0], by + 18, '#eddcff', 12, 900, 4);
       if (stun) {
         for (let i = 0; i < 3; i++) {
           const a = T * 4 + (i * Math.PI * 2) / 3;
@@ -1262,7 +1266,8 @@ export function showTitle(save, onStart) {
   const card = (ch, on, single) => {
     const ecol = ELEMENTS[ch.elements?.[0]]?.color || '#6aa8ff';
     const kit = kitOf(ch);
-    const role = kit.basic.kind === 'shot' ? '遠距離・すばやい' : '近距離・がんじょう';
+    const role = kit.passive?.kind === 'depth' ? '遠距離・妨害' : kit.basic.kind === 'shot' ? '遠距離・すばやい' : '近距離・がんじょう';
+    const summary = ch.text?.active?.split('。')[0] || '';
     const lv = save?.chars?.[ch.id]?.lv;
     return `<button class="starter ${on ? 'on' : ''} ${single ? 'single' : ''}" data-id="${ch.id}" role="radio" aria-checked="${on}" style="--ec:${ecol}">
       <span class="simg"><img src="${esc(G.charTex.get(ch.id)?.url || '')}" alt=""></span>
@@ -1271,7 +1276,7 @@ export function showTitle(save, onStart) {
         <b>${esc(ch.short)}${single && lv ? ` <small>Lv${lv}</small>` : ''}</b>
         <span class="sels">${(ch.elements || []).map(elChip).join('')}<small>${role}</small></span>
         ${radarSvg(ch.stats, ecol, 120)}
-        <span class="sdesc">${esc((ch.text?.active || '').replace(/^「(.+?)」/, '「$1」\n').split('\n').join(' '))}</span>
+        <span class="sdesc">${esc(summary)}</span>
       </span></button>`;
   };
   if (save) {
@@ -1281,7 +1286,7 @@ export function showTitle(save, onStart) {
     list.innerHTML = card(ch, true, true);
     $('#title-start').textContent = 'つづきから';
   } else {
-    $('#title-sub').textContent = 'はじめのキャラを1人えらんでね（他のキャラはあとで解放できます）';
+    $('#title-sub').textContent = '冒険するキャラをえらんでね。ほかのキャラは町で解放できます';
     list.innerHTML = CHARACTERS.map((ch) => card(ch, ch.id === pick)).join('');
     const sel = (b) => {
       pick = Number(b.dataset.id);

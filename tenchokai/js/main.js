@@ -478,7 +478,7 @@ function bossCheck(dt) {
 // ---------------- ループ ----------------
 let last = performance.now();
 let running = false;
-let titleMode = false, titleA = 0.6;
+let titleMode = false, titleA = 0;
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, (now - last) / 1000);
@@ -521,16 +521,18 @@ function startTitleScene(mapId) {
   G.world = w;
   scene.add(w.group);
   scene.fog = new THREE.Fog(w.fog, 90, w.theme.dark ? 420 : 700);
+  // 縦長の画面では城が左右に切れないように、正面寄りから始める。
+  titleA = camera.aspect < 0.85 ? 1.39 : 0.75;
   titleMode = true;
   running = true;
 }
 function titleTick(dt) {
   G.t += dt;
-  titleA += dt * 0.04;
+  titleA += dt * 0.022;
   const w = G.world;
   const r = w.R * 0.82;
   camera.position.set(Math.cos(titleA) * r, 30 + Math.sin(titleA * 0.7) * 4, Math.sin(titleA) * r);
-  camera.lookAt(0, 3, 0);
+  camera.lookAt(0, 8, -10);
   w.update(dt, G.t);
   w.followSun(0, 0, 0);
   w.setView(camera.position.x * 0.5, 0, camera.position.z * 0.5, pxScale());
