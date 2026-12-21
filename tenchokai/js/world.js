@@ -1,5 +1,6 @@
 // 箱庭マップ（空に浮かぶ島）を作る。端の「橋」だけ外に出られて、渡りきると隣のマップへ。
 import * as THREE from '../lib/three.module.min.js';
+import { buildSight, cropGeometry } from './landmarks.js';
 import { MAPS, THEMES, NODES, ENEMIES } from './data.js';
 import {
   mulberry32, makeNoise, smooth, clamp, signTexture, glowTexture, cloudTexture, seaTexture, canvasTexture,
@@ -389,7 +390,7 @@ export function buildWorld(mapId, quality = 1, opts = {}) {
   const th = meadow ? { ...THEMES.kurone, flowers: ['#ffca32', '#fff07a', '#fff7b2'], ground: ['#85dba8', '#d7f4a9'] } : THEMES[def.theme];
   const isRay = def.country === 'レー国';
   // 木・岩を避けて配置する島では画質によって当たり判定や採取位置が変わらないようにする。
-  const avoidObstacles = isRay || meadow;
+  const avoidObstacles = isRay || meadow || !!def.sight;
   const density = avoidObstacles ? 1 : (0.5 + quality * 0.5);
   const rng = mulberry32(def.seed);
   const noise = makeNoise(def.seed);
@@ -442,6 +443,7 @@ export function buildWorld(mapId, quality = 1, opts = {}) {
     const k = d / edgeR(a);
     const fall = 1 - smooth(0.72, 0.98, k);
     let h = (noise(x / 38, z / 38, 4) - 0.42) * 2 * amp + (noise(x / 12 + 9, z / 12, 2) - 0.5) * 0.35 * amp;
+    if (def.sight) h *= smooth(14, 25, d);
     if (def.town) h *= smooth(0.25, 0.6, k);
     h *= 0.55 + 0.45 * smooth(2, 8, pathDist(x, z));
     return Math.max(h * fall, -0.4 * fall) + 0.05;
@@ -622,6 +624,7 @@ export function buildWorld(mapId, quality = 1, opts = {}) {
   }
 
   if (def.town === 'moon') keepOut.push({ x: 0, z: -45, r: 24 });
+  if (def.sight) keepOut.push({ x: 0, z: 0, r: 16 });
   if (def.theme === 'ballroom') keepOut.push({ x: 0, z: -17, r: 23 });
 
   // ---- 木 ----
@@ -631,7 +634,7 @@ export function buildWorld(mapId, quality = 1, opts = {}) {
   for (let tries = 0; trees.length < nTrees && tries < nTrees * 30; tries++) {
     const a = rng() * Math.PI * 2, r = Math.sqrt(rng()) * R;
     const x = Math.cos(a) * r, z = Math.sin(a) * r;
-    if (!freeSpot(x, z, 4.5)) continue;
+    if (!freeSpot(x, z, 4.5, def.sight ? 5.8 : 3.2)) continue;
     let ok = true;
     for (const t of trees) if ((t.x - x) ** 2 + (t.z - z) ** 2 < 16) { ok = false; break; }
     if (!ok) continue;
@@ -725,7 +728,7 @@ export function buildWorld(mapId, quality = 1, opts = {}) {
     let k = 0;
     for (let tries = 0; k < nR && tries < nR * 20; tries++) {
       const a = rng() * 6.28, r = Math.sqrt(rng()) * R, x = Math.cos(a) * r, z = Math.sin(a) * r;
-      if (!freeSpot(x, z, 4)) continue;
+      if (!freeSpot(x, z, 4, def.sight ? 5.8 : 3.2)) continue;
       const s = 0.5 + rng() * 1.4;
       d.position.set(x, heightAt(x, z) + s * 0.25, z); d.scale.set(s, s * (0.6 + rng() * 0.4), s); d.rotation.set(rng() * 3, rng() * 3, 0); d.updateMatrix();
       ir.setMatrixAt(k++, d.matrix);
@@ -865,7 +868,8 @@ export function buildWorld(mapId, quality = 1, opts = {}) {
   }
 
   // ---- 町の建物 ----
-  if (isRay) buildMoonLandmarks(group, def, heightAt, addObstacle, anims);
+  if (def.sight) buildSight({ group, def, exits, heightAt, addObstacle, anims, toon, merge, reduceMotion: opts.reduceMotion });
+  else if (isRay) buildMoonLandmarks(group, def, heightAt, addObstacle, anims);
   if (def.town === 'castle') buildCastleTown(group, rng, heightAt, addObstacle, freeSpot, anims);
   if (def.town === 'village') buildVillage(group, rng, heightAt, addObstacle, freeSpot, disposables, th);
   if (def.town) {
@@ -1002,6 +1006,7 @@ export function buildWorld(mapId, quality = 1, opts = {}) {
           x = Math.cos(a) * r; z = Math.sin(a) * r;
           let ok = walkable(x, z) && Math.hypot(x, z) > 14;
           if (grp.south !== undefined && grp.south !== (z > 0)) continue;
+          if (def.sight && (Math.hypot(x,z) < 24 || pathDist(x,z) < 5)) continue;
           if (meadow && spawnList.some(o => Math.hypot(o.x - x, o.z - z) < 10)) continue;
           for (const ex of exits) if ((x - ex.inner.x) ** 2 + (z - ex.inner.z) ** 2 < 22 * 22) ok = false;
           for (const p of portals) if ((x - p.x) ** 2 + (z - p.z) ** 2 < 14 * 14 && p.kind === 'exit') ok = false;
@@ -1117,7 +1122,7 @@ export function buildWorld(mapId, quality = 1, opts = {}) {
   }
 
   // ---- 天気（花びら・雪・ほたる・雨・胞子） ----
-  const weather = makeWeather(def.theme, quality);
+  const weather = makeWeather(th.weather || def.theme, quality);
   for (const w of weather) { group.add(w.points); disposables.push(w.points.geometry, w.points.material); }
 
   let flash = 0, nextFlash = 3;
@@ -1448,7 +1453,9 @@ function treeGeometry(kind, th) {
 function nodeMesh(nd) {
   const g = new THREE.Group();
   const c = nd.color;
-  if (nd.look === 'puff') {
+  if (['rice','berry','carrot'].includes(nd.look)) {
+    g.add(new THREE.Mesh(cropGeometry(nd.look, merge), toon('#fff', { vertexColors: true })));
+  } else if (nd.look === 'puff') {
     for (const [x, y, z, s] of [[0, 0.6, 0, 0.75], [0.6, 0.45, 0.2, 0.55], [-0.55, 0.45, -0.1, 0.6]]) { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(s, 1), toon(c)); m.position.set(x, y, z); g.add(m); }
   } else if (nd.look === 'herb') {
     for (let i = 0; i < 5; i++) { const m = new THREE.Mesh(new THREE.ConeGeometry(0.12, 1.1, 4), toon('#5fbf7a')); m.position.set(Math.cos(i * 1.3) * 0.3, 0.5, Math.sin(i * 1.3) * 0.3); m.rotation.z = Math.cos(i) * 0.3; g.add(m); }

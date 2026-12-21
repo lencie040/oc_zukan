@@ -187,6 +187,11 @@ export const UNLOCK_BOND = { E: 0, D: 0, C: 0, B: 1, A: 1, S: 1, SS: 2, SSS: 3 }
 //  採取ポイント
 // ---------------------------------------------------------------------
 export const NODES = {
+  rice:   { name: '雲米の稲穂', item: 'rice', lv: 4, look: 'rice', color: '#ffcf55' },
+  berry:  { name: '月いちごの株', item: 'berry', lv: 5, look: 'berry', color: '#ff629a' },
+  carrot: { name: 'あかね人参の畑', item: 'carrot', lv: 5, look: 'carrot', color: '#ff9144' },
+  stardust: { name: '流星の結晶', item: 'starshard', lv: 12, look: 'crystal', color: '#e59dff' },
+  fulgurite: { name: '雷光の結晶', item: 'thunder', lv: 15, look: 'crystal', color: '#ffe044' },
   cotton: { name: '雲わたの茂み', item: 'cotton', lv: 1, look: 'puff', color: '#ffffff' },
   herb:   { name: '星草',         item: 'herb',   lv: 1, look: 'herb', color: '#8ef0b5' },
   stone:  { name: '星の岩',       item: 'stone',  lv: 1, look: 'rock', color: '#c7b8e8' },
@@ -232,6 +237,32 @@ const moonlight = {
 };
 
 export const THEMES = {
+  harvest: {
+    ground: ['#e7b352', '#fff0a1'], path: '#fff4d4', cliff: ['#ca9e81', '#886596'], sky: ['#679edf','#ffdec9'],
+    fog: '#ffedd4', sea: '#fef3dd', seaShade: '#cbaecf', light: '#fff0cf', rock: '#ce9c86', weather: 'hanyo',
+    tree: 'puff', treeColors: ['#e9754b','#ffb160','#ffde6c'], flowers: ['#ff8950','#ffffff','#fff484'],
+  },
+  frost: {
+    ...moonlight, ground: ['#6c97c9','#c2f5ed'], path: '#e7efff', sky: ['#173a68','#91ffcb'], fog: '#bbe6ff',
+    tree: 'ice', treeColors: ['#c9faff','#85b8f5','#ace5ff'], rock: '#93bce0', light: '#beeaff', weather: 'glacier',
+  },
+  lotus: {
+    ...moonlight, ground: ['#337686','#85b9a2'], path: '#cfc9d8', sky: ['#293277','#85ddd8'], fog: '#93cee0',
+    tree: 'willow', treeColors: ['#6ae9cb','#40a8b0','#8e93d5'], flowers: ['#ffcaff','#fff2d6'], weather: 'dusk',
+  },
+  eclipse: {
+    ...moonlight, ground: ['#392f68','#82548d'], path: '#cd957e', sky: ['#1d123b','#fd785d'], light: '#ffb8a5',
+    tree: 'spire', treeColors: ['#723961','#ef775e','#744179'], rock: '#786396', weather: 'scarlet',
+  },
+  orchard: {
+    ground: ['#86ba60','#dcf4a0'], path: '#ffdeaa', cliff: ['#9abb78','#577973'], sky: ['#60cbe3','#fffaac'],
+    fog: '#e1f5ca', sea: '#f6ffe4', seaShade: '#a0d5ca', light: '#fff7c9', rock: '#b5ab87', weather: 'kurone',
+    tree: 'jade', treeColors: ['#81c954','#4bac70','#b1d651'], flowers: ['#ff9857','#fff5d6','#ffe06f'],
+  },
+  dynamo: {
+    ...moonlight, ground: ['#224755','#47747d'], path: '#95b5ad', sky: ['#13224c','#97d3b1'], fog: '#537c98',
+    tree: 'crystal', treeColors: ['#46edba','#fff583','#8ceeff'], rock: '#40607b', light: '#bfe4fc', weather: 'wilds',
+  },
   moon: { ...moonlight, tree: 'star' },
   dusk: { ...moonlight, ground: ['#586baf', '#ce89bd'], path: '#ffdeb9' },
   lantern: { ...moonlight, ground: ['#2c697d', '#75afa3'], sky: ['#13294e', '#89c5ba'], fog: '#528598', path: '#b9b29d', tree: 'willow', treeColors: ['#59c8bb', '#6198ce', '#5cafa1'], flowers: ['#fff1b4', '#91fff2'] },
@@ -252,6 +283,8 @@ export const THEMES = {
 //  exits: 端っこの「壁がない道」。dir は e/s/w/n（画面の右/下/左/上）
 //  ※行き先のマップにも、こちらへ戻る出口を必ず書いてください
 // ---------------------------------------------------------------------
+const fl = { country: 'フルリーア国', planet: 'ハニョ星', system: 'ハニョ星系', galaxy: 'ハニョ銀河' };
+const bb = { country: 'バボ国', planet: 'クロネ星', system: 'クロネ星系', galaxy: 'ハニョ銀河' };
 const ray = { country: 'レー国', planet: 'ハニョ星', system: 'ハニョ星系', galaxy: 'ハニョ銀河' };
 
 export const MAPS = {
@@ -269,7 +302,7 @@ export const MAPS = {
   fl_meadow: {
     name: '雲わたの草原', country: 'フルリーア国', planet: 'ハニョ星', system: 'ハニョ星系', galaxy: 'ハニョ銀河',
     zone: 'blue', lv: [1, 4], theme: 'hanyo', radius: 100, seed: 202, hills: 1.6,
-    exits: [{ dir: 'w', to: 'fl_town' }, { dir: 'n', to: 'fl_forest' }],
+    exits: [{ dir: 'w', to: 'fl_town' }, { dir: 'n', to: 'fl_forest' }, { dir: 'e', to: 'fl_mill' }],
     spawns: [{ type: 'kumopoko', n: 12, lv: [1, 3] }, { type: 'kotorin', n: 8, lv: [2, 4] }],
     nodes: [{ type: 'cotton', n: 14 }, { type: 'herb', n: 10 }, { type: 'stone', n: 9 }],
   },
@@ -284,9 +317,23 @@ export const MAPS = {
   fl_glacier: {
     name: '氷晶の丘', country: 'フルリーア国', planet: 'ハニョ星', system: 'ハニョ星系', galaxy: 'ハニョ銀河',
     zone: 'red', lv: [8, 12], theme: 'glacier', radius: 100, seed: 404, hills: 3.2,
-    exits: [{ dir: 'w', to: 'fl_forest' }],
+    exits: [{ dir: 'w', to: 'fl_forest' }, { dir: 's', to: 'fl_mill' }, { dir: 'n', to: 'fl_bells' }],
     spawns: [{ type: 'hyorin', n: 12, lv: [8, 11] }, { type: 'yukidaman', n: 8, lv: [9, 12] }],
     nodes: [{ type: 'ice', n: 14 }, { type: 'stone', n: 6 }],
+  },
+  fl_mill: {
+    ...fl, name: '金穂の風車丘', zone: 'yellow', lv: [4, 8], theme: 'harvest', radius: 80, seed: 2010, hills: 2, treeDensity: 0.6,
+    sight: '雲米の大風車', specialty: 'rice',
+    exits: [{ dir: 'w', to: 'fl_meadow' }, { dir: 'n', to: 'fl_glacier' }],
+    spawns: [{ type: 'kotorin', n: 10, lv: [4, 6] }, { type: 'hoshimushi', n: 8, lv: [5, 8] }],
+    nodes: [{ type: 'rice', n: 10 }, { type: 'cotton', n: 8 }, { type: 'wood', n: 7 }, { type: 'herb', n: 7 }],
+  },
+  fl_bells: {
+    ...fl, name: '白夜の鐘楼', zone: 'red', lv: [12, 17], theme: 'frost', radius: 90, seed: 2020, hills: 2.3,
+    sight: '雪明かりの双鐘', specialty: 'stardust',
+    exits: [{ dir: 's', to: 'fl_glacier' }],
+    spawns: [{ type: 'hyorin', n: 10, lv: [12, 15] }, { type: 'yukidaman', n: 9, lv: [13, 17] }, { type: 'kotorin', n: 5, lv: [14, 16] }],
+    nodes: [{ type: 'stardust', n: 8 }, { type: 'ice', n: 13 }, { type: 'stone', n: 6 }],
   },
   fl_dungeon: {
     name: '星屑の洞', country: 'フルリーア国', planet: 'ハニョ星', system: 'ハニョ星系', galaxy: 'ハニョ銀河',
@@ -309,7 +356,7 @@ export const MAPS = {
   },
   ray_garden: {
     ...ray, name: '宵星の花畑', zone: 'blue', lv: [1, 5], theme: 'dusk', radius: 84, seed: 1111, hills: 1.2,
-    exits: [{ dir: 'w', to: 'ray_capital' }, { dir: 'n', to: 'ray_woods' }],
+    exits: [{ dir: 'w', to: 'ray_capital' }, { dir: 'n', to: 'ray_woods' }, { dir: 'e', to: 'ray_lotus' }],
     spawns: [{ type: 'yoibane', n: 10, lv: [1, 4] }, { type: 'hoshimushi', n: 7, lv: [1, 3] }, { type: 'kotorin', n: 4, lv: [3, 5] }],
     nodes: [{ type: 'cotton', n: 12 }, { type: 'herb', n: 14 }, { type: 'stone', n: 10 }],
   },
@@ -322,9 +369,23 @@ export const MAPS = {
   },
   ray_spires: {
     ...ray, name: '紅月の尖塔群', zone: 'red', lv: [10, 16], theme: 'scarlet', radius: 97, seed: 1313, hills: 2.4,
-    exits: [{ dir: 'w', to: 'ray_woods' }],
+    exits: [{ dir: 'w', to: 'ray_woods' }, { dir: 's', to: 'ray_lotus' }, { dir: 'n', to: 'ray_sky' }],
     spawns: [{ type: 'akabane', n: 11, lv: [11, 16] }, { type: 'shogolem', n: 8, lv: [10, 14] }, { type: 'tomoribi', n: 6, lv: [10, 13] }],
     nodes: [{ type: 'ice', n: 12 }, { type: 'jade', n: 10 }, { type: 'stone', n: 5 }],
+  },
+  ray_lotus: {
+    ...ray, name: '月映えの睡蓮園', zone: 'yellow', lv: [5, 9], theme: 'lotus', radius: 82, seed: 2030, hills: 0.8,
+    sight: '月下の大睡蓮', specialty: 'berry',
+    exits: [{ dir: 'w', to: 'ray_garden' }, { dir: 'n', to: 'ray_spires' }],
+    spawns: [{ type: 'yoibane', n: 9, lv: [5, 8] }, { type: 'tomoribi', n: 6, lv: [6, 9] }, { type: 'hoshimushi', n: 5, lv: [5, 7] }],
+    nodes: [{ type: 'berry', n: 10 }, { type: 'herb', n: 8 }, { type: 'jade', n: 7 }, { type: 'wood', n: 6 }],
+  },
+  ray_sky: {
+    ...ray, name: '月蝕の天文台', zone: 'red', lv: [16, 22], theme: 'eclipse', radius: 98, seed: 2040, hills: 1.7, treeDensity: 0.7,
+    sight: '紅月の天球儀', specialty: 'stardust',
+    exits: [{ dir: 's', to: 'ray_spires' }],
+    spawns: [{ type: 'akabane', n: 9, lv: [16, 20] }, { type: 'tomoribi', n: 8, lv: [17, 21] }, { type: 'shogolem', n: 6, lv: [18, 22] }],
+    nodes: [{ type: 'stardust', n: 10 }, { type: 'fulgurite', n: 6 }, { type: 'jade', n: 8 }],
   },
   ray_hall: {
     ...ray, name: '真宵の舞踏宮', zone: 'yellow', lv: [10, 13], theme: 'ballroom', radius: 52, seed: 1414,
@@ -348,7 +409,7 @@ export const MAPS = {
   bb_meadow: {
     name: '若雷の草原', country: 'バボ国', planet: 'クロネ星', system: 'クロネ星系', galaxy: 'ハニョ銀河',
     zone: 'blue', lv: [1, 5], theme: 'kurone', radius: 78, seed: 616, hills: 0.8, treeDensity: 0.65,
-    exits: [{ dir: 's', to: 'bb_village' }, { dir: 'n', to: 'bb_valley' }],
+    exits: [{ dir: 's', to: 'bb_village' }, { dir: 'n', to: 'bb_valley' }, { dir: 'e', to: 'bb_farm' }],
     spawns: [
       { type: 'denden', n: 8, lv: [1, 2], south: true },
       { type: 'happara', n: 4, lv: [2, 3], south: true },
@@ -367,10 +428,24 @@ export const MAPS = {
   bb_wilds: {
     name: '雷鳴の荒野', country: 'バボ国', planet: 'クロネ星', system: 'クロネ星系', galaxy: 'ハニョ銀河',
     zone: 'red', lv: [10, 15], theme: 'wilds', radius: 108, seed: 808, hills: 3.0,
-    exits: [{ dir: 'w', to: 'bb_valley' }],
+    exits: [{ dir: 'w', to: 'bb_valley' }, { dir: 's', to: 'bb_farm' }, { dir: 'n', to: 'bb_plant' }],
     portals: [{ kind: 'dungeon', x: 50, z: -50, to: 'bb_dungeon', label: '翠晶の大洞' }],
     spawns: [{ type: 'raicho', n: 10, lv: [10, 14] }, { type: 'shogolem', n: 8, lv: [11, 15] }, { type: 'denden', n: 6, lv: [10, 12] }],
     nodes: [{ type: 'jade', n: 14 }, { type: 'ice', n: 4 }],
+  },
+  bb_farm: {
+    ...bb, name: '木もれび農園', zone: 'yellow', lv: [5, 10], theme: 'orchard', radius: 84, seed: 2050, hills: 1,
+    sight: 'にんじん水車', specialty: 'carrot',
+    exits: [{ dir: 'w', to: 'bb_meadow' }, { dir: 'n', to: 'bb_wilds' }],
+    spawns: [{ type: 'happara', n: 9, lv: [5, 8] }, { type: 'denden', n: 8, lv: [6, 9] }, { type: 'nemutake', n: 4, lv: [7, 10] }],
+    nodes: [{ type: 'carrot', n: 10 }, { type: 'herb', n: 10 }, { type: 'wood', n: 8 }, { type: 'stone', n: 5 }],
+  },
+  bb_plant: {
+    ...bb, name: '天雷の発電所', zone: 'red', lv: [15, 20], theme: 'dynamo', radius: 95, seed: 2060, hills: 1.6,
+    sight: '蒼雷の双極塔', specialty: 'fulgurite',
+    exits: [{ dir: 's', to: 'bb_wilds' }],
+    spawns: [{ type: 'raicho', n: 8, lv: [15, 19] }, { type: 'shogolem', n: 7, lv: [17, 20] }, { type: 'denden', n: 10, lv: [15, 17] }],
+    nodes: [{ type: 'fulgurite', n: 10 }, { type: 'jade', n: 11 }, { type: 'ice', n: 6 }],
   },
   bb_dungeon: {
     name: '翠晶の大洞', country: 'バボ国', planet: 'クロネ星', system: 'クロネ星系', galaxy: 'ハニョ銀河',

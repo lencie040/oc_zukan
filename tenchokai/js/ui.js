@@ -5,11 +5,11 @@ import { paintSky, dial } from './sky.js';
 // 画面の表示（HUD・パネル・頭の上の表示・ダメージ数字・ミニマップ・ガイド・タイトル）
 import * as THREE from '../lib/three.module.min.js';
 import {
-  CHARACTERS, ITEMS, KIT_ITEMS, MAPS, TOWNS, RECIPES, SHOP, AWAKEN, ELEMENTS, STAT_LABELS,
+  CHARACTERS, ITEMS, KIT_ITEMS, MAPS, NODES, TOWNS, RECIPES, SHOP, AWAKEN, ELEMENTS, STAT_LABELS,
 } from './data.js';
 import {
   G, calcStats, kitOf, inShape, expNeed, slotInfo, castSlot, usePotion, revivePlayer, writeSave, resetSave,
-  tryUnlock, tryAwaken, tryCraft, unlockCost, countItem, addItem, refreshPlayerChar, elemMult, MAX_LV,
+  tryUnlock, tryAwaken, tryCraft, unlockCost, countItem, addItem, refreshPlayerChar, elemMult, MAX_LV, SIGHT_RADIUS,
 } from './game.js';
 import { ZONE_COLORS, ZONE_LABEL } from './world.js';
 import { icon, drawIcon, elements, skillIcon } from './icons.js';
@@ -280,6 +280,16 @@ export function createUI(api) {
       if (w.id === 'bb_meadow') ui.log('南はバボ村、北は翠晶の谷（Lv6〜10）。回復薬には星草×3と雲わた×1が必要です。', '#ffe3ac');
       if (d.theme === 'moon') ui.log('東の橋は宵星の花畑へ。北の星門では他国の町に移動できます。', '#ffe3ac');
       if (d.theme === 'lantern') ui.log('北西の灯籠の先に真宵の舞踏宮があります。東の橋の先は赤ゾーンです。', '#ffe3ac');
+      if (d.sight) {
+        const material = ITEMS[NODES[d.specialty].item];
+        const hint = G.save.sights?.[w.id] ? '旅の印は取得済みです。' : '中央の星の石畳で旅の印を集めよう。';
+        ui.log(`${hint} 特産品は${material.name}です。`, '#ffe3ac', material.icon);
+      }
+      const paths = w.exits.filter(ex => MAPS[ex.to].sight).map(ex => {
+        const dest = MAPS[ex.to], dir = { n:'北', e:'東', s:'南', w:'西' }[ex.dir];
+        return `${dir}の橋は${dest.name}（Lv${dest.lv.join('〜')}）へ`;
+      });
+      if (paths.length) ui.log(paths.join('、') + '。', '#ffe3ac', 'map');
       if (d.zone === 'red') ui.log('赤ゾーン：ここで倒れるとバッグの素材を半分落とします（倉庫の素材は安全）', '#ff8a9c', 'warning');
       if (d.dungeon) ui.log('ダンジョン：奥にボスがいます。足もとの赤い予告に気をつけて', '#c9b6ff', 'dungeon');
     }
@@ -779,8 +789,8 @@ export function createUI(api) {
       octx.restore();
     }
     // ガイドの矢印（プレイヤーの足もとをまわる）
-    if (waypoint && !G.warping && !p.dead && Math.hypot(waypoint.x-p.x,waypoint.z-p.z)<3.2) {
-      ui.toast(waypoint.name + (waypoint.icon === 'map' ? 'への橋を渡ろう' : 'に到着！'), 'good');
+    if (waypoint && !G.warping && !p.dead && Math.hypot(waypoint.x-p.x,waypoint.z-p.z) <= (waypoint.icon === 'spark' ? SIGHT_RADIUS : 3.2)) {
+      if (waypoint.icon !== 'spark') ui.toast(waypoint.name + (waypoint.icon === 'map' ? 'への橋を渡ろう' : 'に到着！'), 'good');
       setRoute(null);
     }
     const gt = !p.dead && !G.warping ? waypoint || guideTarget() : null;
@@ -1001,6 +1011,7 @@ export function createUI(api) {
       g.fillStyle = 'rgba(255,255,255,.9)'; g.beginPath(); g.arc(n.x * sc, n.z * sc, 7, 0, Math.PI * 2); g.fill();
       drawIcon(g, n.kind, n.x * sc, n.z * sc, 17);
     }
+    if (w.def.sight) drawIcon(g, 'spark', 0, 0, 17);
     if (w.gate) drawIcon(g, 'gate', w.gate.x * sc, w.gate.z * sc, 17);
     for (const po of w.portals) drawIcon(g, po.kind === 'dungeon' ? 'dungeon' : 'gate', po.x * sc, po.z * sc, 18);
     mmBase.sc = sc;
@@ -1190,8 +1201,27 @@ export function createUI(api) {
 
   // 現在の島だけの道案内。移動先やプレイヤーの操作は書き換えない。
   let waypoint = null;
+  const sights = Object.keys(MAPS).filter(id => MAPS[id].sight);
+  const stampCount = () => sights.filter(id => G.save.sights?.[id]).length;
+  ui.onSight = name => {
+    const count = stampCount();
+    const msg = `旅の印「${name}」 ${count}/${sights.length}`;
+    ui.toast(count === sights.length ? '旅の印がすべてそろった！' : msg, 'good');
+    ui.log(msg, '#ffdd83', 'spark');
+    if (openKind === 'map') rerender();
+  };
+
   function places(w) {
     const result = w.npcs.map(n => ({ ...n, icon: n.kind, name: n.label }));
+    if (w.def.sight) {
+      result.push({ x: 0, z: 0, icon: 'spark', name: w.def.sight, hint: G.save.sights?.[w.id] ? '取得済み' : '旅の印' });
+      const dist = n => Math.hypot(n.x - G.player.x, n.z - G.player.z);
+      const nearest = w.nodes.filter(n => n.type === w.def.specialty && n.charges > 0).sort((a,b) => dist(a) - dist(b))[0];
+      if (nearest) {
+        const { x, z, def } = nearest;
+        result.push({ x, z, icon: ITEMS[def.item].icon, name: def.name, hint: '採取 Lv' + def.lv });
+      }
+    }
     if (w.gate) result.push({ ...w.gate, icon: 'gate', name: '星門' });
     for (const ex of w.exits) {
       result.push({ x: ex.dx * ex.er, z: ex.dz * ex.er, name: ex.label, icon: 'map', to: ex.to });
@@ -1201,13 +1231,13 @@ export function createUI(api) {
     return result;
   }
   function directions() {
-    const routes = places(G.world).map((spot,i) => {
-      const zone = MAPS[spot.to]?.zone;
-      const travel = zone ? (spot.icon === 'map' ? '橋' : '入口') + '　' : '';
+    const routes = places(G.world).map(spot => {
+      const dest = MAPS[spot.to], zone = dest?.zone;
+      const travel = dest ? (zone === 'safe' ? '町' : 'Lv' + dest.lv.join('〜')) : spot.hint;
       const distance = Math.round(Math.hypot(spot.x-G.player.x,spot.z-G.player.z));
       const label = zone === 'red' ? '危険・' : '';
-      return '<button data-route="'+i+'" aria-pressed="'+(waypoint?.name===spot.name)+'">'+icon(spot.icon)+
-        '<span>'+esc(spot.name)+'<small>'+label+travel+distance+'m</small></span></button>';
+      return '<button data-route="'+esc(spot.name)+'" aria-pressed="'+(waypoint?.name===spot.name)+'">'+icon(spot.icon)+
+        '<span>'+esc(spot.name)+'<small>'+label+(travel ? travel+'　' : '')+distance+'m</small></span></button>';
     });
     return '<div class="routes"><b>'+icon('guide')+' '+esc(G.world.def.name)+'</b><p>行き先を選ぶと、足元に方角と距離が出ます。</p>'+
       '<div>'+routes.join('')+'</div></div>';
@@ -1237,7 +1267,7 @@ export function createUI(api) {
       const t = ((((tree[m.galaxy] ??= {})[m.system] ??= {})[m.planet] ??= {})[m.country] ??= []);
       t.push([id, m]);
     }
-    let html = `<div class="legend">${['safe', 'blue', 'yellow', 'red'].map((z) => `<span><i style="background:${ZONE_COLORS[z]}"></i>${z === 'safe' ? '町' : ZONE_LABEL[z].replace('（危険）', '')}</span>`).join('')}<span><i class="dash"></i>ダンジョン</span></div><div class="tree">`;
+    let html = `<p class="stamp-guide">${icon('spark')} 旅の印 ${stampCount()}/${sights.length}　名所の中央にある星の石畳を踏もう。</p><div class="legend">${['safe', 'blue', 'yellow', 'red'].map((z) => `<span><i style="background:${ZONE_COLORS[z]}"></i>${z === 'safe' ? '町' : ZONE_LABEL[z].replace('（危険）', '')}</span>`).join('')}<span><i class="dash"></i>ダンジョン</span></div><div class="tree">`;
     for (const [gal, sys] of Object.entries(tree)) {
       html += `<div class="t1">${icon('galaxy')} ${esc(gal)}</div>`;
       for (const [sy, pl] of Object.entries(sys)) {
@@ -1247,6 +1277,15 @@ export function createUI(api) {
           for (const [cname, maps] of Object.entries(cn)) {
             html += `<div class="t4">${icon('castle')} ${esc(cname)}</div>`;
             html += countryGraph(maps, here);
+            html += '<div class="stamps">';
+            for (const [id, m] of maps) {
+              if (!m.sight) continue;
+              const got = G.save.sights?.[id], item = ITEMS[NODES[m.specialty].item];
+              html += `<div class="${got ? 'visited' : ''}"><b>${icon('spark')} ${esc(m.sight)}</b>
+                <small>${esc(m.name)}・${got ? '取得済み' : '未取得'}</small>
+                <span>${icon(item.icon)} ${esc(item.name)}</span></div>`;
+            }
+            html += '</div>';
           }
         }
       }
@@ -1298,7 +1337,8 @@ export function createUI(api) {
       return;
     }
     if (d.route !== undefined) {
-      const place = places(G.world)[Number(d.route)];
+      const place = places(G.world).find(spot => spot.name === d.route);
+      if (!place) { ui.toast('今は採取できる場所がありません', 'warn'); rerender(); return; }
       setRoute(waypoint?.name === place.name ? null : place);
       ui.closePanel(true); audio.sfx('tap'); return;
     }

@@ -18,6 +18,7 @@ import { specialAttack, turnHand } from './bosses.js';
 import { audio } from './audio.js';
 
 export const MAX_LV = 30;
+export const SIGHT_RADIUS = 2.85;
 const SAVE_KEY = 'tenchokai_save_v1';
 
 export const G = {
@@ -395,6 +396,14 @@ export function updatePlayer(dt, input) {
   placeUnit(p);
   animateBillboard(p.bb, dt, p.moving, G.t, moveSpeedOf(p) / 5.5);
   p.bb.ring.material.color.set(p.buffs.revive ? '#ffd36e' : G.world.theme.dark ? '#ffe2a2' : '#476ed5');
+  const { id, def } = G.world;
+  if (def.sight && !G.warping && !G.save.sights?.[id] && Math.hypot(p.x, p.z) <= SIGHT_RADIUS) {
+    (G.save.sights ??= {})[id] = true;
+    writeSave();
+    sparkleBurst(p.x, p.y + 0.6, p.z, '#ffdc78', 16, 3, 0.8);
+    audio.sfx('unlock');
+    G.ui.onSight(def.sight);
+  }
   checkWarp(p);
 }
 

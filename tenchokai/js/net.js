@@ -61,8 +61,12 @@ export class Net {
 
   setMode(m) { this.mode = m; this.h.modeChanged?.(m); }
 
-  // 旧版のクライアントは翠晶や新しい攻撃を再生できないため、ダンジョンのみ部屋を分ける。
-  roomId() { return ROOM_PREFIX + this.mapId + (MAPS[this.mapId]?.dungeon ? '-v2' : ''); }
+  // ボスの固有技や、橋の増設で変わった敵・採取地点の配置に対応していない旧版と部屋を分ける。
+  roomId() {
+    const map = MAPS[this.mapId];
+    const revised = map?.dungeon || map?.exits.some(ex => MAPS[ex.to].sight);
+    return ROOM_PREFIX + this.mapId + (revised ? '-v2' : '');
+  }
 
   // 部屋IDを取りに行く（取れたらホスト）
   claim(token) {

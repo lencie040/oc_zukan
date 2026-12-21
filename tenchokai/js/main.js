@@ -167,7 +167,7 @@ async function loadMap(id, opts = {}) {
   net.leave();
   clearRemotes(); clearEnemies(); clearTransient();
   if (G.world) { scene.remove(G.world.group); G.world.dispose(); }
-  const w = buildWorld(id, density(), { shadows: gfx() !== 'low' });
+  const w = buildWorld(id, density(), { shadows: gfx() !== 'low', reduceMotion: G.save.settings.reduceMotion });
   G.world = w;
   scene.add(w.group);
   scene.fog = new THREE.Fog(w.fog, 70, w.theme.dark ? 420 : 620);
@@ -538,7 +538,7 @@ async function boot() {
   try { await Promise.race([document.fonts?.load('800 62px "M PLUS Rounded 1c"'), wait(2500)]); } catch { /* */ }
   await Promise.all([
     loadCharTextures((k) => ui.loadingProgress(k)),
-    initIcons(['chara', 'craft', 'shop', 'bank', 'gate', 'dungeon', 'crown', 'warning',
+    initIcons(['spark', 'chara', 'craft', 'shop', 'bank', 'gate', 'dungeon', 'crown', 'warning',
       ...Object.values(ITEMS).map(it => it.icon), ...Object.values(KIT_ITEMS).map(it => it.icon)]),
   ]);
   if (params.has('autostart')) {

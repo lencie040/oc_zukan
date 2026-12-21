@@ -354,6 +354,17 @@ input[type="range"]::-moz-range-thumb { width: 18px; height: 18px; border-radius
 .legend i.dash { background: none; border-top: 3px dashed #9a7cff; height: 0; width: 16px; border-radius: 0; }
 .tree .t1 { font-weight: 900; font-size: 15px; } .tree .t2 { margin-left: 12px; font-weight: 800; }
 .tree .t3 { margin-left: 24px; font-weight: 800; color: var(--ink2); } .tree .t4 { margin-left: 36px; font-weight: 800; margin-top: 4px; }
+.stamp-guide { font-size:13px; font-weight:800; color:#755597; }
+.stamps { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:0 0 18px 36px; }
+.stamps > div { padding:8px; border:2px dashed #d7cde8; border-radius:14px; background:#ffffffa8; font-size:13px; }
+.stamps .visited { border:2px solid #ffcc6c; background:#fff4ce; }
+.stamps small { display:block; color:#65577d; margin:3px 0; }
+.stamps span { font-size:12px; font-weight:700; }
+.stamps > div:not(.visited) b .glyph { filter:grayscale(1); }
+@media (max-width:560px) {
+  .tree .graph, .stamps { margin-left:0; width:100%; }
+  .stamps > div { padding:6px; font-size:12px; }
+}
 .graph { display: block; margin: 4px 0 10px 36px; width: calc(100% - 36px); height: auto; }
 .help { padding-left: 18px; line-height: 1.75; font-size: 12.5px; margin: 0; }
 .zc { color: var(--c); font-weight: 900; }
