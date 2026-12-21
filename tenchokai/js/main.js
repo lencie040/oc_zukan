@@ -424,6 +424,7 @@ addEventListener('keydown', (ev) => {
   if (k === 'c') ui.togglePanel('charaView');
   if (k === 'b' || k === 'i') ui.togglePanel('bag');
   if (k === 'm') ui.togglePanel('map');
+  if (k === 'l') ui.togglePanel('life');
   if (k === 'f') interactNearest();
   if (k === ' ') { G.player.moveTo = null; G.player.target = null; ev.preventDefault(); }
 });

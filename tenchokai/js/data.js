@@ -145,7 +145,9 @@ export const KIT_ITEMS = {
 // ---------------------------------------------------------------------
 //  素材・アイテム
 // ---------------------------------------------------------------------
+import { provisions } from './life.js';
 export const ITEMS = {
+  ...provisions,
   cotton:    { name: '雲わた',       icon: 'cotton', price: 6 },
   herb:      { name: '星草',         icon: 'herb', price: 6 },
   stone:     { name: '星の小石',     icon: 'stone', price: 7 },

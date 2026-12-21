@@ -1,3 +1,5 @@
+import { createLifePanel } from './life-ui.js';
+import { mealOf, meals } from './life.js';
 import { BOSS_HINTS } from './bosses.js';
 import { paintSky, dial } from './sky.js';
 // 画面の表示（HUD・パネル・頭の上の表示・ダメージ数字・ミニマップ・ガイド・タイトル）
@@ -452,6 +454,8 @@ export function createUI(api) {
     $('#silver').textContent = Math.round(silverShown).toLocaleString();
     const bf = [];
     const sec = (t) => (t > 0 && t < 99 ? `<i>${Math.ceil(t)}</i>` : '');
+    const food = mealOf(G.save);
+    if (food) bf.push(`<span class="buff good" title="${meals[food].effect}">${icon(food)}${Math.ceil((G.save.life.meal.until-Date.now())/60000)}分</span>`);
     const depth = p.buffs.depth;
     if (depth) bf.push(`<span class="buff depth" title="真宵の深度 · 次の段階低下まで">攻撃×${(1 + depth.stacks / 10).toFixed(1)} <i>${Math.ceil(depth.t)}秒</i></span>`);
     if (p.buffs.speed?.t > 0 && p.buffs.speed.mul > 1) bf.push(`<span class="buff good" title="移動速度アップ">${icon('wing')}×${p.buffs.speed.mul}</span>`);
@@ -658,7 +662,7 @@ export function createUI(api) {
       [w ? '1 2 3' : 'Q W E', 'スキル（マウスの方向へ）'],
       [w ? '4' : '1', '回復薬'],
       ['F', '近くの施設・星門をひらく'],
-      ['C / B / M', 'キャラ・バッグ・マップ'],
+      ['C / B / M / L', 'キャラ・バッグ・マップ・暮らし'],
       ['ホイール', 'ズーム'],
       ['Enter', 'チャット'],
       ['Space', '止まる・ターゲット解除'],
@@ -690,6 +694,7 @@ export function createUI(api) {
   // ---------------- 毎フレーム ----------------
   ui.update = (dt) => {
     if (!G.player) return;
+    if (openKind === 'life') lifePanel.tick();
     hudTimer -= dt;
     updateSkillbar();
     if (hudTimer <= 0) { updateBars(Math.max(dt, 0.08 - hudTimer)); hudTimer = 0.08; drawMinimap(); }
@@ -1048,6 +1053,7 @@ export function createUI(api) {
   const pbody = $('#panel-body');
   ui.closePanel = (quiet) => {
     if (!openKind) { panel.classList.remove('show'); return; }
+    lifePanel.cancel();
     panel.classList.remove('show'); openKind = null;
     for (const b of $$('#menu button')) b.classList.remove('on');
     if (!quiet) audio.sfx('close');
@@ -1056,6 +1062,7 @@ export function createUI(api) {
   $('#panel-close').onclick = () => ui.closePanel();
   function show(title, html, kind, keep) {
     const fresh = openKind !== kind || !ui.isPanelOpen();
+    if (kind !== 'life') lifePanel.cancel();
     openKind = kind;
     $('#panel-title').innerHTML = `<span class="pic">${icon(kind === 'charaView' ? 'chara' : kind)}</span>${esc(title)}`;
     pbody.innerHTML = html;
@@ -1073,6 +1080,7 @@ export function createUI(api) {
   const canPay = (cost) => Object.entries(cost).every(([k, v]) => countItem(k, inTown()) >= v);
   const rerender = () => { if (openKind) ui.openPanel(openKind, true); };
 
+  const lifePanel = createLifePanel(ui, rerender, costHtml, canPay);
   ui.openInteract = (it) => ui.openPanel(it.kind);
   ui.togglePanel = (kind) => { if (openKind === kind && ui.isPanelOpen()) ui.closePanel(); else ui.openPanel(kind); };
 
@@ -1081,6 +1089,7 @@ export function createUI(api) {
     const s = G.save;
     if (kind === 'chara') show('キャラ所', charaHtml(true), kind, keepScroll);
     else if (kind === 'charaView') show('キャラ', charaHtml(false), kind, keepScroll);
+    else if (kind === 'life') show('暮らし', lifePanel.html(), kind, keepScroll);
     else if (kind === 'craft') {
       show('工房', `<p class="hint">町では倉庫の素材も使えます。</p>` + RECIPES.map((r, i) => `
         <div class="row"><div class="big">${icon(ITEMS[r.out].icon)}</div><div class="grow"><b>${esc(ITEMS[r.out].name)} ×${r.n}</b><br>${costHtml(r.cost)}</div>
@@ -1283,6 +1292,11 @@ export function createUI(api) {
     const d = b.dataset;
     const s = G.save;
     let err = null, snd = 'click';
+    if (d.life && openKind === 'life') {
+      lifePanel.act(d.life);
+      if (d.life.startsWith('tab:')) pbody.scrollTop = 0;
+      return;
+    }
     if (d.route !== undefined) {
       const place = places(G.world)[Number(d.route)];
       setRoute(waypoint?.name === place.name ? null : place);

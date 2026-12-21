@@ -659,3 +659,40 @@ body.rm *, body.rm *::before, body.rm *::after { animation-duration: .001s !impo
 @media (max-width:650px) { #skillname { font-size: min(3.9vw,18px); top:34%; padding: 5px 1.3em; } }
 #skillbar .skill .n { text-overflow: clip; }
 #skillbar .skill .n.long { font-size: 9.5px; }
+
+/* 暮らし */
+.life-tabs, .seeds { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin-bottom: 14px; }
+.life-tabs { position: sticky; top: -12px; z-index: 1; padding: 6px 0; background: #fff; }
+.life-tabs button, .seeds button, .ingredient { background: #f1efff; color: #55458c; border: 2px solid transparent; border-radius: 14px; padding: 9px 1px; font-size: 13px; font-weight: 800; }
+#panel-body [data-life][aria-pressed=true] { border-color: #8772db; background: #6753b7; color: white; }
+.seeds { grid-template-columns: repeat(3, 1fr); }
+.seeds .glyph { width: 42px; height: 42px; display: block; margin: 0 auto 4px; }
+.seeds small { display: block; }
+.ingredient { padding: 6px 9px; margin: 2px; }
+.dish-actions { display: grid; gap: 6px; }
+.life-total { padding: 15px 6px; border-radius: 15px; text-align: center; font-weight: 900; color: #316666; background: #daf7eb; }
+.cloud-sea { position: relative; border-radius: 21px; overflow: hidden; background: linear-gradient(#7f90e3,#ffdfbf 55%,#c8f6ff); }
+.cloud-sea.dusk { background: linear-gradient(#393069,#c281ba 55%,#98c6ff); }
+.cloud-sea svg { display: block; width: 100%; }
+.cloud-sea b,.cloud-sea strong { position: absolute; border-radius: 14px; padding: 4px 12px; color: white; background: #392f70db; font-size: clamp(11px, 3vw, 14px); }
+.cloud-sea b { left: 10px; top: 9px; }
+.cloud-sea strong { left: 50%; transform: translateX(-50%); bottom: 6px; white-space: nowrap; }
+.bite strong { background: #a02d62; }
+.float { animation: bobber 1.3s ease-in-out infinite alternate; }
+.bite .float { animation: none; transform: translateY(14px); }
+@keyframes bobber { to { transform: translateY(6px); } }
+.reel { text-align: center; margin: 14px 0; }
+.reel button { min-width: 60%; min-height: 44px; font-size: 16px; border-radius: 22px; }
+.bite + .reel button { background: linear-gradient(#ff96be,#ef5089); box-shadow: 0 3px #bd386c; }
+@media (min-width:901px) and (max-width:1340px) and (pointer:fine) {
+  #menu { display:grid; grid-template-columns:repeat(4,48px); }
+  #menu button { width:48px; height:48px; }
+  #panel { bottom:calc(var(--sb) + 112px); }
+}
+@media (max-width:520px) {
+  #panel[data-kind=life] .row { gap:6px; padding:9px 6px; }
+  #panel[data-kind=life] .btn { padding:8px; }
+  .seeds button,.life-tabs button { font-size:12px; }
+  .cloud-sea svg { min-height:150px; }
+}
+.life-notice { position: sticky; bottom: 0; margin: 12px auto 0; padding: 9px; text-align: center; font-weight: 800; color: #fff; background: #28786e; border-radius: 16px; pointer-events: none; }

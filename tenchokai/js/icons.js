@@ -53,7 +53,22 @@ const sword = path('M14 39L41 9 59 5 55 23 25 50Z','sky') + fill('M20 38L44 12 5
 const ring = (c, w=4) => dot(32,32,24,'none',c,w);
 const snow = Array.from({ length: 6 }, (_,i) => group('rotate('+i*60+' 32 32)',
   line('M32 32V6M24 12L32 19 40 12','#405aa0',7) + line('M32 32V6M24 12L32 19 40 12','#bffaff',3.2))).join('') + dot(32,32,7,'pearl',ink,2);
+const fin = (color, crest) => path('M40 32L59 16V48Z','gold')
+  + path('M4 32Q25 1 49 31Q28 61 4 32Z',color) + dot(17,29,4,ink) + dot(16,28,1.5,white)
+  + line('M24 23Q30 33 24 40',white,2) + group('translate(20 -1) scale(.5)',crest);
+const bowl = color => path('M9 33Q30 3 55 33Z',color) + path('M5 31H59Q55 56 32 56Q9 54 5 31Z','pearl')
+  + line('M15 41Q32 50 49 41', '#8053b3',4) + line('M25 17Q19 12 26 6M37 16Q31 11 38 5');
 const art = {
+  life: path('M8 29H56L51 56H13Z','leather') + line('M17 30Q17 0 32 8Q47 8 47 30',ink,6)
+    + dot(20,26,11,'rose',ink) + path('M30 28Q30 9 59 6Q56 29 30 28Z','mint') + path('M6 29H58V38H6Z','paper') + star(32,43,12),
+  cloudFin: fin('sky',wing), iceFin: fin('pearl',wing), moonFin: fin('gold',moon),
+  roseFin: fin('rose',moon), jadeFin: fin('mint',bolt), boltFin: fin('night',bolt),
+  carrot: path('M7 56Q12 8 36 20Q55 36 7 56Z','gold') + path('M34 22Q25 2 43 6L44 16Q61 5 58 24L42 30Z','green') + line('M16 32L24 37M22 44L28 47'),
+  berry: path('M9 26Q12 11 32 17Q65 9 51 41Q32 75 13 41Z','rose') + path('M30 17L19 5L36 11L48 6L43 18L55 23L33 22L19 28Z','mint') + dot(22,34,2,white)+dot(37,31,2,white)+dot(32,44,2,white),
+  rice: line('M10 58Q34 37 39 14','#468466',5)+[0,1,2].map(i=>group('translate('+(-i*7)+' '+(i*11)+')',dot(46,13,8,'paper',ink)+dot(30,10,7,'pearl',ink))).join(''),
+  soup: bowl('gold'), stew: bowl('green'),
+  sushi: path('M6 43Q7 22 30 24Q59 23 58 46Q36 61 6 49Z','pearl') + path('M3 37Q7 4 51 17L60 37Q25 28 3 37Z','red') + path('M26 15H37V53H26Z','night'),
+  tart: path('M5 31L58 26L53 48Q28 57 10 51Z','gold')+path('M5 31L31 13L58 26Q33 43 5 31Z','paper') + dot(30,19,11,'rose',ink)+glint(27,15,6),
   // メニューと町の施設
   chara: path('M9 56Q9 36 32 36Q55 36 55 56Q32 63 9 56Z','night')
     + path('M14 43L22 36 32 42 42 36 50 43 36 52H28Z','pearl')

@@ -13,6 +13,7 @@ import {
   bindFx, addEffect, updateEffects, disposeObj, hdr, magicCircle, lightPillar, shockwave, flashDisc, sparkleBurst,
   poof, dust, slash, telegraphMaterial, impact,
 } from './fx.js';
+import { mealOf } from './life.js';
 import { specialAttack, turnHand } from './bosses.js';
 import { audio } from './audio.js';
 
@@ -257,6 +258,7 @@ function placeUnit(u) {
 
 export function moveSpeedOf(p) {
   let sp = p.st.speed;
+  if (mealOf(G.save) === 'tart') sp *= 1.15;
   if (p.buffs.speed && p.buffs.speed.t > 0) sp *= p.buffs.speed.mul;
   if (p.buffs.slow && p.buffs.slow.t > 0) sp *= (1 - p.buffs.slow.mul);
   return sp;
@@ -295,7 +297,7 @@ export function updatePlayer(dt, input) {
   // 回復
   const outCombat = G.t - p.lastCombat > 5;
   p.hp = Math.min(p.st.maxHp, p.hp + p.st.maxHp * (outCombat ? 0.04 : 0.003) * p.st.hpRegenMul * dt);
-  p.en = Math.min(p.st.maxEn, p.en + p.st.enRegen * (outCombat ? 2.5 : 1) * dt);
+  p.en = Math.min(p.st.maxEn, p.en + p.st.enRegen * (mealOf(G.save) === 'soup' ? 1.3 : 1) * (outCombat ? 2.5 : 1) * dt);
 
   // 翼風で押されている間も壁と島のふちに沿って止まる。
   if (p.gust) {
@@ -639,7 +641,7 @@ export function hitEnemy(e, power, fx) {
   if (!p || e.dead) return;
   const els = p.ch.elements || [];
   const mult = elemMult(els, e.def.el);
-  const atk = p.st.atkF * (1 + (p.buffs.depth?.stacks || 0) / 10);
+  const atk = p.st.atkF * (mealOf(G.save) === 'sushi' ? 1.1 : 1) * (1 + (p.buffs.depth?.stacks || 0) / 10);
   let dmg = Math.round(power * atk * mult * (1 - e.defR) * rand(0.9, 1.1));
   if (power > 0) dmg = Math.max(1, dmg);
   const f = { ...fx };
@@ -1503,7 +1505,7 @@ function finishGather(p, n) {
   p.channel = null;
   if (n.charges <= 0) return;
   let amt = 1;
-  if (Math.random() < p.st.gatherBonus) amt++;
+  if (Math.random() < p.st.gatherBonus + (mealOf(G.save) === 'stew' ? 0.25 : 0)) amt++;
   if (Math.random() < 0.2) amt++;
   addItem(n.def.item, amt);
   const it = ITEMS[n.def.item];
