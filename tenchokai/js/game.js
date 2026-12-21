@@ -13,6 +13,7 @@ import {
   bindFx, addEffect, updateEffects, disposeObj, hdr, magicCircle, lightPillar, shockwave, flashDisc, sparkleBurst,
   poof, dust, slash, telegraphMaterial, impact,
 } from './fx.js';
+import { startDash, advanceDash } from './dash.js';
 import { rollRank, materialId, payment, usableCount } from './ranks.js';
 import { mealOf } from './life.js';
 import { specialAttack, turnHand } from './bosses.js';
@@ -137,7 +138,13 @@ export function loadCharTextures(onProgress) {
     const url = encodeURI(IMG_BASE + ch.img);
     loader.load(url, (tex) => {
       tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
-      G.charTex.set(ch.id, { tex, aspect: tex.image.width / tex.image.height, url });
+      const tx = { tex, aspect: tex.image.width / tex.image.height, url };
+      if (ch.facesLeft) {
+        // Three.jsのスプライトは負のスケールだけでは反転しない。左右の表示を全員で共用する。
+        tx.right = tex.clone();
+        tx.right.repeat.x = -1; tx.right.offset.x = 1;
+      }
+      G.charTex.set(ch.id, tx);
       tick(); res();
     }, undefined, () => {
       const tex = fallbackCharTexture(ch);
@@ -200,6 +207,10 @@ function animateBillboard(b, dt, moving, t, speed = 1) {
   // ノックバック（見た目だけ）
   const kd = Math.exp(-dt * 10); b.kx *= kd; b.kz *= kd;
   b.sprite.position.set(b.kx, bob + b.hop, b.kz);
+  if (b.facingTextures) {
+    b.mat.map = b.face > 0 ? b.facingTextures.right : b.facingTextures.tex;
+    if (b.ghost) b.ghost.material.map = b.mat.map;
+  }
   b.sprite.scale.set(b.w * b.face * (1 - squash * 0.6 + landSq) * popS, b.h * (1 + squash - landSq) * popS, 1);
   let rot = b.face * -b.lunge * 0.2 + b.tilt;
   if (b.charge > 0) rot += Math.sin(t * 46) * 0.05; // 攻撃をためてぷるぷる
@@ -227,6 +238,7 @@ export function createPlayer(x, z) {
   const st = calcStats(ch, cs);
   const tx = G.charTex.get(ch.id);
   const bb = makeBillboard(tx.tex, ch.height || 2.6, tx.aspect, '#6aa8ff');
+  if (tx.right) bb.facingTextures = tx;
   const p = {
     pid: G.pid, ch, cs, st, kit: kitOf(ch), bb,
     x, z, y: 0, hp: st.maxHp, en: st.maxEn, dead: false,
@@ -296,6 +308,22 @@ export function updatePlayer(dt, input) {
 
   if (p.dead) { animateBillboard(p.bb, dt, false, G.t); return; }
 
+  const floating = p.buffs.float;
+  if (floating) {
+    if (floating.t <= 1e-8) {
+      delete p.buffs.float;
+      p.bb.hop = 0; p.bb.land = 1;
+      shockwave(p.x, p.y, p.z, 1.5, '#ffe778');
+    } else {
+      const k = Math.min(1, (floating.dur - floating.t) / 0.2, floating.t / 0.2);
+      p.bb.hop = 1.6 * Math.sin(k * Math.PI / 2);
+      if (!G.save.settings.reduceMotion && (floating.spark -= dt) <= 0) {
+        floating.spark = 0.14;
+        sparkleBurst(p.x, p.y + p.bb.hop, p.z, '#ffe778', 3, 1.5, 0.35, 0.32);
+      }
+    }
+  }
+
   // 回復
   const outCombat = G.t - p.lastCombat > 5;
   p.hp = Math.min(p.st.maxHp, p.hp + p.st.maxHp * (outCombat ? 0.04 : 0.003) * p.st.hpRegenMul * dt);
@@ -322,11 +350,23 @@ export function updatePlayer(dt, input) {
     if (k >= 1) { p.leap = null; p.bb.hop = 0; p.bb.land = 1; dust(p.x, p.y, p.z); dust(p.x + 0.4, p.y, p.z - 0.3); }
   }
 
-  // チャネル（雷・採取）
+  // チャネル（雷・突進・採取）
   if (p.channel) {
     const c = p.channel;
     c.t += dt;
     if (c.kind === 'beam') beamTick(p, c, dt);
+    if (c.kind === 'dash') {
+      if (p.buffs.stun?.t > 0 || p.gust) p.channel = null;
+      else {
+        const moving = advanceDash(c, c.t, G.world, G.enemies.values(), e => hitEnemy(e, c.act.power, {}));
+        p.x = c.x; p.z = c.z;
+        if (!G.save.settings.reduceMotion) sparkleBurst(p.x, p.y + p.bb.hop + 0.8, p.z, '#a6ed78', 3, 2.5, 0.24, 0.45);
+        if (!moving) {
+          p.channel = null;
+          shockwave(p.x, G.world.heightAt(p.x, p.z), p.z, 1.8, '#a6ed78');
+        }
+      }
+    }
     if (c.kind === 'gather') {
       if (input.moved || p.moveTo) { p.channel = null; G.ui.toast('採取を中断'); }
       else if (c.t >= c.dur) finishGather(p, c.node);
@@ -397,7 +437,7 @@ export function updatePlayer(dt, input) {
 
   placeUnit(p);
   animateBillboard(p.bb, dt, p.moving, G.t, moveSpeedOf(p) / 5.5);
-  p.bb.ring.material.color.set(p.buffs.revive ? '#ffd36e' : G.world.theme.dark ? '#ffe2a2' : '#476ed5');
+  p.bb.ring.material.color.set(p.buffs.float ? '#ffe778' : p.buffs.revive ? '#ffd36e' : G.world.theme.dark ? '#ffe2a2' : '#476ed5');
   const { id, def } = G.world;
   if (def.sight && !G.warping && !G.save.sights?.[id] && Math.hypot(p.x, p.z) <= SIGHT_RADIUS) {
     (G.save.sights ??= {})[id] = true;
@@ -522,6 +562,18 @@ function runAct(p, act, a, tx, tz) {
   const el = p.ch.elements;
   const e0 = el?.[0];
   switch (act.kind) {
+    case 'dash':
+      p.channel = startDash(act, p, a.dx, a.dz);
+      p.gatherNode = p.interact = null;
+      emitCast({ k: 'dash', x: p.x, z: p.z, dx: a.dx, dz: a.dz });
+      audio.sfx('leap');
+      break;
+    case 'float':
+      p.buffs.float = { t: act.dur, dur: act.dur, spark: 0 };
+      shockwave(p.x, p.y, p.z, 2.3, '#ffe778');
+      emitCast({ k: 'float', x: p.x, z: p.z });
+      audio.sfx('field');
+      break;
     case 'shot':
       spawnProjectile({ x: p.x, z: p.z, dx: a.dx, dz: a.dz, speed: act.speed || 24, range: act.range, power: act.power, mine: true, el, look: act.look, radius: act.radius, src: p });
       emitCast({ k: 'shot', x: p.x, z: p.z, dx: a.dx, dz: a.dz, sp: act.speed || 24, r: act.range, look: act.look, el: e0 });
@@ -695,6 +747,13 @@ function healPlayer(v, show) {
 export function damagePlayer(power, els, src) {
   const p = G.player;
   if (!p || p.dead || G.warping) return;
+  // 浮黄身だけではスロー・吹き飛ばし・対人戦のスタンや暗闇を防げない。
+  if (els?.includes('氷') && src !== 'self') p.buffs.slow = { t: 1.2, mul: 0.25 };
+  if (p.buffs.float?.t > 0) {
+    p.lastCombat = G.t;
+    floater(p.x, p.y + p.bb.h + p.bb.hop, p.z, '無効', '#ffe778', false, 'info');
+    return 0;
+  }
   const mult = elemMult(els, p.ch.elements);
   const dmg = Math.max(1, Math.round(power * mult * (1 - p.st.defR) * rand(0.9, 1.1)));
   p.hp -= dmg;
@@ -708,7 +767,6 @@ export function damagePlayer(power, els, src) {
   audio.sfx('hurt');
   G.ui.hpHit?.();
   if (p.channel?.kind === 'gather') { p.channel = null; G.ui.toast('採取を中断', 'warn'); }
-  if (els?.includes('氷') && src !== 'self') p.buffs.slow = { t: 1.2, mul: 0.25 };
   if (p.hp <= 0) playerDown(src?.opponent);
   return dmg;
 }
@@ -1436,7 +1494,8 @@ export function onEnemyKilled(ev) {
     if (Math.random() < ch) {
       const n = def.boss ? 1 + Math.floor(Math.random() * 2) : 1;
       const id = ITEMS[item].base ? materialId(item, rollRank(G.world.def.zone)) : item;
-      addItem(id, n);
+      if (ITEMS[id].base) gainResource(id, n);
+      else addItem(id, n);
       got.push(`${ITEMS[id].name}×${n}`);
       gotIcons.push(ITEMS[id].icon);
     }
@@ -1501,6 +1560,12 @@ export function addItem(id, n = 1, where = 'bag') {
   b[id] = (b[id] || 0) + n;
   if (b[id] <= 0) delete b[id];
 }
+// 採取のボーナス分も含めて入手1回につき1度。倉庫の出し入れや売買では発動させない。
+export function gainResource(id, n = 1) {
+  addItem(id, n);
+  const p = G.player, ps = p?.kit.passive;
+  if (n > 0 && ps?.kind === 'healOnResource' && !p.dead) healPlayer(ps.amount, true);
+}
 export function countItem(id, inTown) {
   return usableCount(ITEMS, G.save, id, inTown);
 }
@@ -1526,7 +1591,7 @@ function finishGather(p, n) {
   if (Math.random() < p.st.gatherBonus + (mealOf(G.save) === 'stew' ? 0.25 : 0)) amt++;
   if (Math.random() < 0.2) amt++;
   const id = materialId(n.def.item, rollRank(G.world.def.zone));
-  addItem(id, amt);
+  gainResource(id, amt);
   const it = ITEMS[id];
   const ny = G.world.heightAt(n.x, n.z);
   floater(n.x, ny + 2, n.z, `${it.rank} +${amt}`, '#ffffff', true, 'loot', it.icon);
@@ -1569,6 +1634,7 @@ export function upsertRemote(s) {
     bb.pop = 1;
     if (G.world) poof(s.x, G.world.heightAt(s.x, s.z) + 0.4, s.z, '#ffffff', 6, 1.3);
     r = { pid: s.pid, c: s.c, ch, bb, x: s.x, z: s.z, tx: s.x, tz: s.z, name: s.n || '???', lv: s.lv, hp: s.hp, mhp: s.mhp, dead: false, seen: G.t };
+    if (tx.right) bb.facingTextures = tx;
     r.h = bb.h; r.radius = 0.65; r.y = G.world.heightAt(s.x, s.z);
     r.kit = kitOf(ch);
     G.remotes.set(s.pid, r);
@@ -1578,6 +1644,7 @@ export function upsertRemote(s) {
   if (!r.st || lv !== r.lv || stars !== r.stars) r.st = calcStats(ch, { lv, stars });
   r.lv = lv; r.stars = stars;
   r.tx = s.x; r.tz = s.z; r.hp = s.hp; r.maxHp = r.mhp = s.mhp; r.name = s.n || r.name; r.dead = !!s.d; r.mv = s.m; r.f = s.f; r.seen = G.t;
+  r.bb.hop = clamp(Number(s.lift) || 0, 0, 1.6);
   r.def = { name: r.name, el: ch.elements };
 }
 export function removeRemote(pid, quiet) {
@@ -1601,7 +1668,7 @@ function updateRemotes(dt) {
     if (r.f) r.bb.face = r.f;
     r.y = G.world.heightAt(r.x, r.z);
     r.bb.root.position.set(r.x, r.y, r.z);
-    r.bb.ring.material.color.set(G.pvp.canAttack(r.pid) ? '#ff4766' : '#5fd38a');
+    r.bb.ring.material.color.set(r.bb.hop > 0 ? '#ffe778' : G.pvp.canAttack(r.pid) ? '#ff4766' : '#5fd38a');
     r.bb.mat.opacity = r.dead ? 0.4 : 1;
     animateBillboard(r.bb, dt, moving, G.t + r.x, 1);
     if (G.net.authority && G.t - r.seen > 8) removeRemote(r.pid);
@@ -1613,6 +1680,8 @@ export function remoteCast(c) {
   const r = G.remotes.get(c.from);
   if (r) { r.bb.lunge = 1; if (Math.abs(c.dx || 0) > 0.1) r.bb.face = c.dx > 0 ? 1 : -1; }
   switch (c.k) {
+    case 'dash': sparkleBurst(c.x, G.world.heightAt(c.x, c.z) + 0.8, c.z, '#a6ed78', 12, 4, 0.42, 0.48); break;
+    case 'float': shockwave(c.x, G.world.heightAt(c.x, c.z), c.z, 2.3, '#ffe778'); break;
     case 'shot': spawnProjectile({ x: c.x, z: c.z, dx: c.dx, dz: c.dz, speed: c.sp, range: c.r, power: 0, mine: false, el: c.el, look: c.look }); break;
     case 'barrage': {
       const base = Math.atan2(c.dz, c.dx), spr = (c.spr * Math.PI) / 180;

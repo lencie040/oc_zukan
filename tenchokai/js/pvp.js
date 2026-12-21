@@ -1,3 +1,5 @@
+import { startDash, advanceDash } from './dash.js';
+
 // 部屋のホストだけが進める対人戦。時刻はホストの単調時計（秒）。
 export const openZone = zone => zone === 'yellow' || zone === 'red';
 export const opponent = (pairs, id) => pairs.find(d => d.from === id || d.to === id);
@@ -5,7 +7,8 @@ export const paired = (pairs, a, b) => pairs.some(d => d.active &&
   ((d.from === a && d.to === b) || (d.from === b && d.to === a)));
 
 export class PvPRoom {
-  constructor(zone, actor, send) {
+  constructor(zone, actor, send, world) {
+    this.world = world;
     this.zone = zone;
     this.actor = actor;
     this.send = send;
@@ -104,7 +107,9 @@ export class PvPRoom {
     const angle = Math.atan2(t.z - z, t.x - x);
     const power = (act.power || 0) * p.st.atkF * 2;
     const strike = { from, to, x, z, act, power, elements: p.ch.elements, at: now };
-    if (act.kind === 'beam') {
+    if (act.kind === 'dash') {
+      this.strikes.push({ ...strike, dash: startDash(act, p, Math.cos(angle), Math.sin(angle)) });
+    } else if (act.kind === 'beam') {
       for (let i = 0; i < Math.ceil(act.dur / act.tick); i++) {
         this.strikes.push({ ...strike, at: now + i * act.tick, angle });
       }
@@ -123,7 +128,12 @@ export class PvPRoom {
     if (!this.allowed(from, to, now)) return false;
     if (now < at) return true;
     const t = this.actor(to), dx = t.x - s.x, dz = t.z - s.z;
-    if (s.angle !== undefined) {
+    if (s.dash) {
+      if (this.members.get(from).stunnedUntil > now) return false;
+      let hit = false;
+      const moving = advanceDash(s.dash, now - at, this.world, [t], () => { hit = true; });
+      if (!hit) return moving;
+    } else if (s.angle !== undefined) {
       if (s.homing) s.angle = Math.atan2(dz, dx);
       const ux = Math.cos(s.angle), uz = Math.sin(s.angle);
       const along = dx * ux + dz * uz;
@@ -141,6 +151,7 @@ export class PvPRoom {
     } else if (Math.hypot(dx, dz) > (act.range ?? act.radius) + 0.65) return false;
     const stun = act.stun || 0, blind = act.kind === 'blind' ? act.dur : 0;
     const m = this.members.get(to);
+    if (stun) m.stunnedUntil = now + stun;
     m.blocked = Math.max(m.blocked, now + Math.max(stun, blind));
     const id = ++this.serial;
     this.receipts.set(id, { from, to, power: s.power, until: now + 5 });

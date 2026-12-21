@@ -141,10 +141,10 @@ G.net = net;
 
 function myState() {
   const p = G.player;
-  return { pid: G.pid, n: G.save.name, c: p.ch.id, x: +p.x.toFixed(2), z: +p.z.toFixed(2), f: p.bb.face, hp: Math.round(p.hp), mhp: p.st.maxHp, lv: p.cs.lv, stars: p.cs.stars, d: p.dead ? 1 : 0, m: p.moving ? 1 : 0 };
+  return { pid: G.pid, n: G.save.name, c: p.ch.id, x: +p.x.toFixed(2), z: +p.z.toFixed(2), f: p.bb.face, hp: Math.round(p.hp), mhp: p.st.maxHp, lv: p.cs.lv, stars: p.cs.stars, lift: p.buffs.float ? +p.bb.hop.toFixed(2) : 0, d: p.dead ? 1 : 0, m: p.moving ? 1 : 0 };
 }
 function remoteState(r) {
-  return { pid: r.pid, n: r.name, c: r.c, x: +r.x.toFixed(2), z: +r.z.toFixed(2), f: r.bb.face, hp: r.hp, mhp: r.mhp, lv: r.lv, stars: r.stars, d: r.dead ? 1 : 0 };
+  return { pid: r.pid, n: r.name, c: r.c, x: +r.x.toFixed(2), z: +r.z.toFixed(2), f: r.bb.face, hp: r.hp, mhp: r.mhp, lv: r.lv, stars: r.stars, lift: r.bb.hop, d: r.dead ? 1 : 0 };
 }
 let syncT = 0;
 function netSync(dt) {
@@ -337,7 +337,8 @@ function findHover() {
   const groups = G.world.def.zone === 'safe' ? [G.enemies] : [G.enemies, G.remotes];
   for (const group of groups) for (const e of group.values()) {
     if (e.dead) continue;
-    const top = screenOf(e.x + camUp.x * e.h, e.y + camUp.y * e.h, e.z + camUp.z * e.h), bot = screenOf(e.x, e.y, e.z);
+    const y = e.y + (e.pid ? e.bb.hop : 0);
+    const top = screenOf(e.x + camUp.x * e.h, y + camUp.y * e.h, e.z + camUp.z * e.h), bot = screenOf(e.x, y, e.z);
     if (!top || !bot) continue;
     const hh = Math.max(24, bot[1] - top[1]);
     const cx = (top[0] + bot[0]) / 2, cy = (top[1] + bot[1]) / 2;

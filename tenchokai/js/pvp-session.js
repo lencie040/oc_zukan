@@ -22,7 +22,7 @@ export class PvPSession {
       this.room = new PvPRoom(zone(), actor, event => {
         G.net.broadcast({ t: 'pvpEvent', ...event });
         this.receive(event);
-      });
+      }, G.world);
       this.room.join(G.pid, now());
       this.sync(this.room.snapshot(now()));
     }

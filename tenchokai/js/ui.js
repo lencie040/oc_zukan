@@ -482,6 +482,7 @@ export function createUI(api) {
     if (p.buffs.speed?.t > 0 && p.buffs.speed.mul > 1) bf.push(`<span class="buff good" title="移動速度アップ">${icon('wing')}×${p.buffs.speed.mul}</span>`);
     if (p.buffs.revive) bf.push(`<span class="buff gold" title="倒れても一度だけ立ち上がる">${icon('spark')}復活${Math.round(p.buffs.revive.p * 100)}%</span>`);
     if (p.buffs.slow?.t > 0) bf.push(`<span class="buff bad" title="移動が遅くなる">${icon('snow')}スロー${sec(p.buffs.slow.t)}</span>`);
+    if (p.buffs.float?.t > 0) bf.push(`<span class="buff gold floating" title="浮黄身 ・ ダメージ無効（妨害は受けます）">${icon('yolk')}浮遊${sec(p.buffs.float.t)}</span>`);
     if (p.buffs.blind?.t > 0) bf.push(`<span class="buff bad" title="攻撃できない">暗闇${sec(p.buffs.blind.t)}</span>`);
     if (G.pvp.state.guards.includes(G.pid)) bf.push('<span class="buff good">PvP保護中</span>');
     if (p.buffs.stun?.t > 0) bf.push(`<span class="buff bad" title="動けない">${icon('stun')}スタン${sec(p.buffs.stun.t)}</span>`);
@@ -853,7 +854,7 @@ export function createUI(api) {
     }
     // 他プレイヤー
     for (const r of G.remotes.values()) {
-      const s = headScreen(r.x, r.y, r.z, r.bb.h + 0.15); if (!s) continue;
+      const s = headScreen(r.x, r.y + r.bb.hop, r.z, r.bb.h + 0.15); if (!s) continue;
       const hostile = G.pvp.canAttack(r.pid);
       hpBar(s[0], s[1] - 6, 50, 4, r.mhp ? r.hp / r.mhp : 1, 0, hostile ? '#ff4766' : '#5fd38a');
       outlined(`${r.name}  Lv${r.lv || 1}`, s[0], s[1] - 9, hostile ? '#ff98ab' : '#c8ffe0', 11.5);
@@ -862,14 +863,14 @@ export function createUI(api) {
     }
     // 自分
     if (!p.dead) {
-      const s = headScreen(p.x, p.y, p.z, p.bb.h + 0.15);
+      const s = headScreen(p.x, p.y + p.bb.hop, p.z, p.bb.h + 0.15);
       if (s) {
         const f = p.hp / p.st.maxHp;
         if (f < 0.999) hpBar(s[0], s[1] - 6, 54, 5, f, Math.max(f, hpTrail), f < 0.3 ? '#ff6b81' : '#6fe08f');
         outlined(G.save.name, s[0], s[1] - (f < 0.999 ? 10 : 4), '#d6e8ff', 11.5);
         const b = bubbles.get('self');
         if (b) { b.t += dt; if (b.t > 4.5) bubbles.delete('self'); else bubble(b.text, s[0], s[1] - 28, b.t); }
-        if (p.channel) {
+        if (p.channel && p.channel.kind !== 'dash') {
           const k = Math.min(1, p.channel.t / p.channel.dur);
           const sb = toScreen(p.x, p.y - 0.2, p.z);
           if (sb) {
@@ -1584,7 +1585,7 @@ export function showTitle(save, onStart) {
   const card = (ch, on, single) => {
     const ecol = ELEMENTS[ch.elements?.[0]]?.color || '#6aa8ff';
     const kit = kitOf(ch);
-    const role = kit.passive?.kind === 'depth' ? '遠距離・妨害' : kit.basic.kind === 'shot' ? '遠距離・すばやい' : '近距離・がんじょう';
+    const role = kit.passive?.kind === 'healOnResource' ? '突進・採取で回復' : kit.passive?.kind === 'depth' ? '遠距離・妨害' : kit.basic.kind === 'shot' ? '遠距離・すばやい' : '近距離・がんじょう';
     const summary = ch.text?.active?.split('。')[0] || '';
     const lv = save?.chars?.[ch.id]?.lv;
     return `<button class="starter ${on ? 'on' : ''} ${single ? 'single' : ''}" data-id="${ch.id}" role="radio" aria-checked="${on}" style="--ec:${ecol}">

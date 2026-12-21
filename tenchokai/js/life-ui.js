@@ -1,4 +1,4 @@
-import { G, writeSave, countItem, spendItems, addItem } from './game.js';
+import { G, writeSave, countItem, spendItems, addItem, gainResource } from './game.js';
 import { createAngler } from './angler.js';
 import { waters, fish } from './fishing.js';
 import { MAPS, ITEMS } from './data.js';
@@ -108,7 +108,7 @@ export function createLifePanel(ui, refresh, costHtml, canPay) {
     else if (action === 'select') selected = key;
     else if (['plant','water','harvest'].includes(action)) {
       const result = tend(life, Number(key), action === 'plant' ? seed : action);
-      if (result?.item) addItem(result.item,2);
+      if (result?.item) gainResource(result.item, 2);
       message = result?.message;
     } else if (action === 'cook') {
       const cost = recipe(key,selected);

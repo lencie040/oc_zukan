@@ -60,6 +60,15 @@ const fin = (color, crest, tail = 'gold') => path('M40 32L59 16V48Z',tail)
 const bowl = color => path('M9 33Q30 3 55 33Z',color) + path('M5 31H59Q55 56 32 56Q9 54 5 31Z','pearl')
   + line('M15 41Q32 50 49 41', '#8053b3',4) + line('M25 17Q19 12 26 6M37 16Q31 11 38 5');
 const art = {
+  sproutRush: line('M5 20H21M3 31H14M5 43H19',ink,4)
+    + path('M12 52L34 32 21 13 56 27Q64 31 57 37L36 51 38 41Z','green')
+    + line('M35 24L50 30',white,3) + glint(48,11,9,'#ffc444'),
+  harvestHeart: group('translate(13 15) scale(.76)',heart)
+    + path('M32 29Q9 27 8 9Q31 7 32 29Z','green') + path('M32 29Q34 7 56 6Q53 24 32 29Z','mint')
+    + line('M32 29V20',ink,3) + glint(11,40,8,'#ffd554'),
+  yolk: mirror(path('M26 30Q16 25 4 13Q1 25 10 32L6 33Q11 43 24 43Z','pearl'))
+    + dot(32,29,15,'gold',ink,3.5) + dot(27,23,4,white)
+    + line('M19 53Q32 58 45 53','#368b71',4) + glint(48,9,8,'#ffb22f'),
   life: path('M8 29H56L51 56H13Z','leather') + line('M17 30Q17 0 32 8Q47 8 47 30',ink,6)
     + dot(20,26,11,'rose',ink) + path('M30 28Q30 9 59 6Q56 29 30 28Z','mint') + path('M6 29H58V38H6Z','paper') + star(32,43,12),
   fishing: fin('sky',star(32,24,19)),
@@ -214,6 +223,7 @@ export const elements = { 氷: 'snow', 飛: 'wing', 電: 'bolt', 草: 'herb', �
 const skills = {
   1: { basic: 'shot', q: 'blizzard', w: 'nanisuru', e: 'miracle', passive: 'heart' },
   2: { basic: 'sword', q: 'ray', e: 'horizon', passive: 'recast' },
+  4: { basic: 'sword', q: 'sproutRush', e: 'yolk', passive: 'harvestHeart' },
   3: { basic: 'darkShot', q: 'blind', w: 'otogi', e: 'lutinoFeather', passive: 'depth' },
 };
 export function skillIcon(ch, kit, slot) {

@@ -2,7 +2,7 @@
 //  天鳥界オンライン — ゲームデータ
 //  スプレッドシート「天鳥界」のキャラ情報はここに書き写してあります。
 //  キャラを増やすときは CHARACTERS に1件足して、
-//  イラストを リポジトリの「天鳥界/」フォルダ に「0004.png」のように置くだけでOK。
+//  イラストを リポジトリの「天鳥界/」フォルダ に「0005.png」のように置くだけでOK。
 //  kit（スキルの動き）を書かなければ、属性とステータスから自動で作られます。
 // =====================================================================
 
@@ -132,6 +132,31 @@ export const CHARACTERS = [
       ] },
       e: { name: 'ナイト・オブ・ルチノー・ビヨンド', cd: 18, en: 25, acts: [{ kind: 'grant', item: 'otogi', max: 99 }] },
       passive: { name: '真宵の深度', kind: 'depth', max: 5, decay: 10 },
+    },
+  },
+  {
+    id: 4,
+    name: '緑青の精霊 ドギミゴ',
+    short: 'ドギミゴ',
+    kana: 'ろくしょうのせいれい どぎみご',
+    rank: 'C', cost: 1.7,
+    world: '天鳥界', galaxy: 'ハニョ銀河', system: 'ハニョ星系', planet: 'ハニョ星', country: 'フルリーア国',
+    stats: { hp: 107, atk: 85, def: 54, com: 7, spd: 2, int: 15 },
+    elements: ['草'],
+    img: '0004.png', height: 2.15, facesLeft: true,
+    text: {
+      active: '「おきみこ」前方15mへ突進し、当たった敵に威力15のダメージ',
+      passive: '「ごみごーみ」資源を入手すると自身のHPを即座に45回復',
+      special: '「浮黄身」宙に2秒間浮く。浮いている間はダメージを受けない。妨害効果はそのまま受ける。',
+      weapon: '',
+    },
+    kit: {
+      basic: { kind: 'melee', range: 2.6, power: 24 },
+      q: { name: 'おきみこ', cd: 8, en: 18, acts: [
+        { kind: 'dash', range: 15, radius: 0.65, dur: 0.5, power: 15 },
+      ] },
+      e: { name: '浮黄身', cd: 16, en: 24, acts: [{ kind: 'float', dur: 2 }] },
+      passive: { name: 'ごみごーみ', kind: 'healOnResource', amount: 45 },
     },
   },
 ];
