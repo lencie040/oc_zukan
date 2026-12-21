@@ -399,6 +399,11 @@ addEventListener('keydown', (ev) => {
   audio.unlock();
   if (document.body.classList.contains('in-title')) return;
   if (ui?.modalOpen()) { if (ev.key === 'Escape') ui.closeModal(); return; }
+  // 地図内のボタンと素材の選択欄では、チャットや戦闘よりキーボード操作を優先。
+  if (ev.target.closest?.('#panel.show[data-kind="map"]')) {
+    if (['Tab', 'Enter', ' '].includes(ev.key)) return;
+    if (ev.target.tagName === 'SELECT' && ev.key !== 'Escape') return;
+  }
   if (ev.target.tagName === 'INPUT') {
     if (ev.target === chatInput && ev.key === 'Enter' && !ev.isComposing) {
       const m = chatInput.value.trim().slice(0, 80);

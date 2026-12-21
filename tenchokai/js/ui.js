@@ -1,3 +1,5 @@
+import { renderAtlas, sights } from './atlas.js';
+import { nextWaypoint } from './travel.js';
 import { createLifePanel } from './life-ui.js';
 import { mealOf, meals } from './life.js';
 import { BOSS_HINTS } from './bosses.js';
@@ -294,7 +296,11 @@ export function createUI(api) {
       if (d.dungeon) ui.log('ダンジョン：奥にボスがいます。足もとの赤い予告に気をつけて', '#c9b6ff', 'dungeon');
     }
     if (d.zone !== 'safe') ui.tut('warp');
-    if (!quiet) setRoute(null);
+    if (!quiet) {
+      if (goal === w.id) ui.toast(w.def.name + 'に到着！', 'good');
+      if (goal && goal !== w.id) startJourney(goal);
+      else setRoute(null);
+    }
     buildMinimapBase(w);
     if (!quiet) ui.closePanel(true);
     renderGuide();
@@ -789,8 +795,8 @@ export function createUI(api) {
       octx.restore();
     }
     // ガイドの矢印（プレイヤーの足もとをまわる）
-    if (waypoint && !G.warping && !p.dead && Math.hypot(waypoint.x-p.x,waypoint.z-p.z) <= (waypoint.icon === 'spark' ? SIGHT_RADIUS : 3.2)) {
-      if (waypoint.icon !== 'spark') ui.toast(waypoint.name + (waypoint.icon === 'map' ? 'への橋を渡ろう' : 'に到着！'), 'good');
+    if (waypoint && !goal && !G.warping && !p.dead && Math.hypot(waypoint.x-p.x,waypoint.z-p.z) <= (waypoint.icon === 'spark' ? SIGHT_RADIUS : 3.2)) {
+      if (waypoint.icon !== 'spark') ui.toast(waypoint.name + 'に到着！', 'good');
       setRoute(null);
     }
     const gt = !p.dead && !G.warping ? waypoint || guideTarget() : null;
@@ -1127,9 +1133,18 @@ export function createUI(api) {
       const here = G.world.def.country;
       show('星門', `<p class="hint">ほかの国の町へひとっ飛び。</p>` + Object.entries(TOWNS).map(([country, mapId]) => {
         const m = MAPS[mapId];
-        return `<div class="row ${country === here ? 'dim' : ''}"><div class="big">${icon('gate')}</div><div class="grow"><b>${esc(m.name)}</b><br><small>${esc(m.galaxy)} › ${esc(m.system)} › ${esc(m.planet)} › ${esc(country)}</small></div>${country === here ? '<span class="badge">いまここ</span>' : `<button class="btn" data-gate="${mapId}">わたる</button>`}</div>`;
+        return `<div class="row ${country === here ? 'dim' : ''}"><div class="big">${icon('gate')}</div><div class="grow"><b>${esc(m.name)}</b><br><small>${esc(m.galaxy)} › ${esc(m.system)} › ${esc(m.planet)} › ${esc(country)}</small></div>${country === here ? '<span class="badge">いまここ</span>' : `<button class="btn" data-gate="${mapId}">${goal && waypoint?.to === mapId ? '案内先へ' : 'わたる'}</button>`}</div>`;
       }).join(''), kind, keepScroll);
-    } else if (kind === 'map') show('ワールドマップ', directions() + mapHtml(), kind, keepScroll);
+    } else if (kind === 'map') {
+      if (openKind !== 'map') {
+        selected = goal || G.world.id;
+        resource = '';
+        zoomLevel = 0;
+      }
+      show('ワールドマップ', renderAtlas({ selected, here:G.world.id, stamps:s.sights || {}, resource, goal, directions }), kind, keepScroll);
+      resizeChart(zoomLevel);
+      if (!keepScroll) $('.island[aria-pressed="true"]')?.focus({ preventScroll:true });
+    }
     else if (kind === 'settings') show('せってい', settingsHtml(), kind, keepScroll);
     if (keepScroll) pbody.scrollTop = st;
   };
@@ -1199,9 +1214,9 @@ export function createUI(api) {
       }).join('');
   }
 
-  // 現在の島だけの道案内。移動先やプレイヤーの操作は書き換えない。
-  let waypoint = null;
-  const sights = Object.keys(MAPS).filter(id => MAPS[id].sight);
+  // 島内の案内と、目的地まで島をまたいで続く案内。
+  let waypoint = null, goal = null;
+  let selected, resource, zoomLevel;
   const stampCount = () => sights.filter(id => G.save.sights?.[id]).length;
   ui.onSight = name => {
     const count = stampCount();
@@ -1236,18 +1251,25 @@ export function createUI(api) {
       const travel = dest ? (zone === 'safe' ? '町' : 'Lv' + dest.lv.join('〜')) : spot.hint;
       const distance = Math.round(Math.hypot(spot.x-G.player.x,spot.z-G.player.z));
       const label = zone === 'red' ? '危険・' : '';
-      return '<button data-route="'+esc(spot.name)+'" aria-pressed="'+(waypoint?.name===spot.name)+'">'+icon(spot.icon)+
+      return '<button data-route="'+esc(spot.name)+'" aria-pressed="'+(spot.to ? goal===spot.to : waypoint?.name===spot.name)+'">'+icon(spot.icon)+
         '<span>'+esc(spot.name)+'<small>'+label+(travel ? travel+'　' : '')+distance+'m</small></span></button>';
     });
-    return '<div class="routes"><b>'+icon('guide')+' '+esc(G.world.def.name)+'</b><p>行き先を選ぶと、足元に方角と距離が出ます。</p>'+
+    return '<h4>島内の道案内</h4><div class="routes"><p>行き先を選ぶと足元に矢印が出ます。</p>'+
       '<div>'+routes.join('')+'</div></div>';
   }
   const cancelRoute = $('#route');
-  function setRoute(spot) {
+  function startJourney(id) {
+    const next = nextWaypoint(G.world, id);
+    setRoute(next, next ? id : null);
+    if (next) ui.log(MAPS[id].name + 'まで案内します。次は' + next.name, '#ffe3ac', 'guide');
+  }
+  function setRoute(spot, destination = null) {
     waypoint = spot;
+    goal = destination;
     cancelRoute.hidden = !spot;
     if (spot) {
-      cancelRoute.innerHTML = icon(spot.icon) + esc(spot.name) + icon('close');
+      const target = goal && goal !== spot.to ? '<small>目的地　' + esc(MAPS[goal].name) + '</small>' : '';
+      cancelRoute.innerHTML = icon(spot.icon) + '<span>' + target + esc(spot.name) + '</span>' + icon('close');
       cancelRoute.setAttribute('aria-label',spot.name+'への案内をやめる');
     }
   }
@@ -1260,70 +1282,40 @@ export function createUI(api) {
   };
 
 
-  function mapHtml() {
-    const here = G.world.id;
-    const tree = {};
-    for (const [id, m] of Object.entries(MAPS)) {
-      const t = ((((tree[m.galaxy] ??= {})[m.system] ??= {})[m.planet] ??= {})[m.country] ??= []);
-      t.push([id, m]);
+  function resizeChart(level) {
+    const pan = $('.pan'), sky = $('.sky');
+    pan.classList.toggle('zoomed', level > 0);
+    const scale = 1 + level * .5;
+    zoomLevel = level;
+    sky.style.width = sky.style.height = scale * 100 + '%';
+    $('[data-scale="0"]').textContent = scale * 100 + '%';
+    $('[data-scale="-1"]').disabled = level === 0;
+    $('[data-scale="1"]').disabled = level === 3;
+    const focus = sky.querySelector('[aria-pressed="true"]') || sky.querySelector('[aria-current]');
+    if (focus) {
+      pan.scrollLeft = focus.offsetLeft - pan.clientWidth / 2;
+      pan.scrollTop = focus.offsetTop - pan.clientHeight / 2;
     }
-    let html = `<p class="stamp-guide">${icon('spark')} 旅の印 ${stampCount()}/${sights.length}　名所の中央にある星の石畳を踏もう。</p><div class="legend">${['safe', 'blue', 'yellow', 'red'].map((z) => `<span><i style="background:${ZONE_COLORS[z]}"></i>${z === 'safe' ? '町' : ZONE_LABEL[z].replace('（危険）', '')}</span>`).join('')}<span><i class="dash"></i>ダンジョン</span></div><div class="tree">`;
-    for (const [gal, sys] of Object.entries(tree)) {
-      html += `<div class="t1">${icon('galaxy')} ${esc(gal)}</div>`;
-      for (const [sy, pl] of Object.entries(sys)) {
-        html += `<div class="t2">${icon('spark')} ${esc(sy)}</div>`;
-        for (const [pn, cn] of Object.entries(pl)) {
-          html += `<div class="t3">${icon('planet')} ${esc(pn)}</div>`;
-          for (const [cname, maps] of Object.entries(cn)) {
-            html += `<div class="t4">${icon('castle')} ${esc(cname)}</div>`;
-            html += countryGraph(maps, here);
-            html += '<div class="stamps">';
-            for (const [id, m] of maps) {
-              if (!m.sight) continue;
-              const got = G.save.sights?.[id], item = ITEMS[NODES[m.specialty].item];
-              html += `<div class="${got ? 'visited' : ''}"><b>${icon('spark')} ${esc(m.sight)}</b>
-                <small>${esc(m.name)}・${got ? '取得済み' : '未取得'}</small>
-                <span>${icon(item.icon)} ${esc(item.name)}</span></div>`;
-            }
-            html += '</div>';
-          }
-        }
-      }
-    }
-    return html + '</div><p class="hint">島の端の「橋」を渡ると隣のマップへ。町の「星門」で国を移動できます。</p>';
   }
-  function countryGraph(maps, here) {
-    const ids = new Set(maps.map(([id]) => id));
-    const town = maps.find(([, m]) => m.zone === 'safe')?.[0] || maps[0][0];
-    const pos = { [town]: [0, 0] };
-    const q = [town];
-    const DV = { e: [1, 0], w: [-1, 0], n: [0, -1], s: [0, 1] };
-    while (q.length) {
-      const id = q.shift(); const m = MAPS[id];
-      for (const ex of m.exits || []) if (ids.has(ex.to) && !pos[ex.to]) { pos[ex.to] = [pos[id][0] + DV[ex.dir][0], pos[id][1] + DV[ex.dir][1]]; q.push(ex.to); }
-      for (const po of m.portals || []) if (po.kind === 'dungeon' && ids.has(po.to) && !pos[po.to]) { pos[po.to] = [pos[id][0] - 1, pos[id][1] - 1]; q.push(po.to); }
+
+  // タッチではネイティブのスクロール、マウスではドラッグで拡大後の地図を移動。
+  let drag = null;
+  panel.addEventListener('pointerdown', ev => {
+    const pan = ev.target.closest('.pan');
+    if (!pan || !zoomLevel || ev.pointerType !== 'mouse' || ev.button !== 0) return;
+    drag = { pan, id:ev.pointerId, x:ev.clientX, y:ev.clientY, left:pan.scrollLeft, top:pan.scrollTop };
+  });
+  panel.addEventListener('pointermove', ev => {
+    if (drag?.id !== ev.pointerId) return;
+    const { pan, id, x, y, left, top } = drag;
+    if (!pan.hasPointerCapture(id)) {
+      if (Math.hypot(ev.clientX-x, ev.clientY-y) < 5 || !ev.buttons) return;
+      pan.setPointerCapture(id);
     }
-    const xs = Object.values(pos).map((p) => p[0]), ys = Object.values(pos).map((p) => p[1]);
-    const minX = Math.min(...xs), minY = Math.min(...ys);
-    const W = 150, H = 66;
-    const w = (Math.max(...xs) - minX + 1) * W, h = (Math.max(...ys) - minY + 1) * H + 6;
-    const cx = (id) => (pos[id][0] - minX) * W + W / 2, cy = (id) => (pos[id][1] - minY) * H + H / 2;
-    let svg = `<svg class="graph" viewBox="0 0 ${w} ${h}" style="max-width:${w}px">`;
-    for (const [id, m] of maps) {
-      if (!pos[id]) continue;
-      for (const ex of m.exits || []) if (pos[ex.to]) svg += `<line x1="${cx(id)}" y1="${cy(id)}" x2="${cx(ex.to)}" y2="${cy(ex.to)}" stroke="#e8cfa6" stroke-width="6" stroke-linecap="round"/>`;
-      for (const po of m.portals || []) if (po.kind === 'dungeon' && pos[po.to]) svg += `<line x1="${cx(id)}" y1="${cy(id)}" x2="${cx(po.to)}" y2="${cy(po.to)}" stroke="#9a7cff" stroke-width="3" stroke-dasharray="4 4"/>`;
-    }
-    for (const [id, m] of maps) {
-      if (!pos[id]) continue;
-      const c = ZONE_COLORS[m.zone];
-      const me = id === here;
-      svg += `<g>${me ? `<rect x="${cx(id) - 68}" y="${cy(id) - 28}" width="136" height="56" rx="18" fill="none" stroke="${c}" stroke-opacity=".35" stroke-width="6"><animate attributeName="stroke-opacity" values=".15;.5;.15" dur="1.6s" repeatCount="indefinite"/></rect>` : ''}
-        <rect x="${cx(id) - 62}" y="${cy(id) - 22}" width="124" height="44" rx="14" fill="${me ? '#fff6d6' : '#ffffff'}" stroke="${c}" stroke-width="${me ? 4 : 2.5}"/>
-        <text x="${cx(id)}" y="${cy(id) - 3}" text-anchor="middle" font-size="12.5" font-weight="800" fill="#4a3f7a">${esc(m.name)}</text>
-        <text x="${cx(id)}" y="${cy(id) + 13}" text-anchor="middle" font-size="10.5" font-weight="700" fill="${c}">${m.zone === 'safe' ? '町' : `Lv${m.lv[0]}-${m.lv[1]}`}${m.dungeon && !me ? '・ダンジョン' : ''}${me ? '・いまここ' : ''}</text></g>`;
-    }
-    return svg + '</svg>';
+    pan.scrollTo(left + x - ev.clientX, top + y - ev.clientY);
+  });
+  for (const event of ['pointerup','pointercancel']) {
+    window.addEventListener(event, () => { drag = null; });
   }
 
   panel.addEventListener('click', async (ev) => {
@@ -1336,10 +1328,36 @@ export function createUI(api) {
       if (d.life.startsWith('tab:')) pbody.scrollTop = 0;
       return;
     }
+    if (openKind === 'map') {
+      if (d.scale !== undefined) {
+        resizeChart(d.scale === '0' ? 0 : zoomLevel + Number(d.scale));
+        return;
+      }
+      if (d.countryTab || d.island || d.stampList !== undefined) {
+        const tab = d.stampList !== undefined ? 'all' : d.countryTab, here = G.world.id;
+        if (tab || !selected) zoomLevel = 0;
+        if (tab === 'all') selected = null;
+        else if (d.island) selected = d.island;
+        else selected = tab === 'here' || tab === TOWNS[G.world.def.country] ? here : tab;
+        resource = '';
+        rerender();
+        const next = tab ? panel.querySelector('[data-country-tab="'+tab+'"]') : panel.querySelector('[data-island="'+selected+'"]');
+        next?.focus({ preventScroll:true });
+        audio.sfx('tap');
+        return;
+      }
+      if (d.journey) {
+        if (goal === d.journey) setRoute(null);
+        else startJourney(d.journey);
+        ui.closePanel(true); audio.sfx('tap'); return;
+      }
+    }
     if (d.route !== undefined) {
       const place = places(G.world).find(spot => spot.name === d.route);
       if (!place) { ui.toast('今は採取できる場所がありません', 'warn'); rerender(); return; }
-      setRoute(waypoint?.name === place.name ? null : place);
+      if (place.to && goal === place.to) setRoute(null);
+      else if (place.to) startJourney(place.to);
+      else setRoute(waypoint?.name === place.name ? null : place);
       ui.closePanel(true); audio.sfx('tap'); return;
     }
     if (d.use) { s.cur = Number(d.use); refreshPlayerChar(); ui.buildSkillbar(); ui.updateHUD(); writeSave(); ui.toast(`${G.player.ch.short} に切り替えた`, 'good'); snd = 'warp'; }
@@ -1403,6 +1421,12 @@ export function createUI(api) {
     audio.applySettings(G.save.settings);
   });
   panel.addEventListener('change', (ev) => {
+    if (ev.target.id === 'atlas-find') {
+      resource = ev.target.value;
+      rerender();
+      $('#atlas-find').focus({ preventScroll:true });
+      return;
+    }
     if (ev.target.dataset.vol) { writeSave(); if (ev.target.dataset.vol === 'sfx') audio.sfx('coin'); }
     if (ev.target.id === 'set-name') { const v = ev.target.value.trim().slice(0, 12); if (v) { G.save.name = v; writeSave(); ui.toast('なまえを変えた'); } }
   });

@@ -347,25 +347,6 @@ input[type="range"]::-moz-range-thumb { width: 18px; height: 18px; border-radius
 .actions { margin-top: 8px; }
 .unlock { margin-top: 8px; font-size: 12px; background: #fffaf0; border: 1.5px dashed #ffe0a0; border-radius: 12px; padding: 7px 9px; line-height: 1.7; }
 
-/* ワールドマップ */
-.legend { display: flex; flex-wrap: wrap; gap: 10px; font-size: 11.5px; font-weight: 800; color: var(--ink2); margin: 2px 0 10px; }
-.legend span { display: inline-flex; align-items: center; gap: 4px; }
-.legend i { width: 12px; height: 12px; border-radius: 4px; display: inline-block; }
-.legend i.dash { background: none; border-top: 3px dashed #9a7cff; height: 0; width: 16px; border-radius: 0; }
-.tree .t1 { font-weight: 900; font-size: 15px; } .tree .t2 { margin-left: 12px; font-weight: 800; }
-.tree .t3 { margin-left: 24px; font-weight: 800; color: var(--ink2); } .tree .t4 { margin-left: 36px; font-weight: 800; margin-top: 4px; }
-.stamp-guide { font-size:13px; font-weight:800; color:#755597; }
-.stamps { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:0 0 18px 36px; }
-.stamps > div { padding:8px; border:2px dashed #d7cde8; border-radius:14px; background:#ffffffa8; font-size:13px; }
-.stamps .visited { border:2px solid #ffcc6c; background:#fff4ce; }
-.stamps small { display:block; color:#65577d; margin:3px 0; }
-.stamps span { font-size:12px; font-weight:700; }
-.stamps > div:not(.visited) b .glyph { filter:grayscale(1); }
-@media (max-width:560px) {
-  .tree .graph, .stamps { margin-left:0; width:100%; }
-  .stamps > div { padding:6px; font-size:12px; }
-}
-.graph { display: block; margin: 4px 0 10px 36px; width: calc(100% - 36px); height: auto; }
 .help { padding-left: 18px; line-height: 1.75; font-size: 12.5px; margin: 0; }
 .zc { color: var(--c); font-weight: 900; }
 
@@ -640,20 +621,7 @@ body.rm *, body.rm *::before, body.rm *::after { animation-duration: .001s !impo
 /* 現在の島の道案内 */
 #minimap { cursor: pointer; }
 #route:not([hidden]) { position: absolute; right: var(--sr); top: calc(var(--st) + 213px); display:flex; align-items:center; gap:6px; padding: 6px 9px; font-weight: 800; font-size: 12px; border: 2px solid #ffd36e; background: #fff8dd; border-radius: 16px; box-shadow: var(--shadow); }
-.routes { padding: 14px; border-radius: 18px; background: linear-gradient(135deg,#e6eaff,#f6efff); }
-.routes b { font-size: 16px; }
-.routes b .glyph { width: 24px; margin-right: 3px; }
-.routes p { margin: 4px 0 10px; font-size:12px; color:#625388; }
-.routes > div { display:grid; grid-template-columns: repeat(3,1fr); gap:7px; }
-.routes button { display:flex; align-items:center; text-align:left; font-size:12px; line-height:1.3; padding: 6px; gap: 5px; border:2px solid #fff; border-radius:12px; font-weight:900; background:#fffd; box-shadow:0 2px 6px #38206615; }
-.routes button:is(:hover,[aria-pressed="true"]) { background:#fffae6; border-color:#ffc659; }
-.routes small { display:block; color:#675795; font-size:11px; font-weight:700; margin-top:2px; white-space:pre-line; }
-.routes .glyph { width:28px; height:28px; }
-@media(max-width:520px) {
-  .routes { padding:10px; }
-  .routes > div { grid-template-columns:repeat(2,1fr); }
-  .routes button { padding:5px 3px; font-size:11px; }
-}
+#route small { display:block; text-align:left; font-size:10px; color:#74589d; }
 @media (max-width:900px), (pointer:coarse) and (max-width:1100px) {
   #route:not([hidden]) { left: var(--sl); right:auto; top:calc(var(--st) + 138px); max-width:72vw; }
   #hud:has(#route:not([hidden])) #guide { visibility:hidden; }
