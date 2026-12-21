@@ -13,6 +13,7 @@ import {
   bindFx, addEffect, updateEffects, disposeObj, hdr, magicCircle, lightPillar, shockwave, flashDisc, sparkleBurst,
   poof, dust, slash, telegraphMaterial, impact,
 } from './fx.js';
+import { specialAttack, turnHand } from './bosses.js';
 import { audio } from './audio.js';
 
 export const MAX_LV = 30;
@@ -295,6 +296,15 @@ export function updatePlayer(dt, input) {
   const outCombat = G.t - p.lastCombat > 5;
   p.hp = Math.min(p.st.maxHp, p.hp + p.st.maxHp * (outCombat ? 0.04 : 0.003) * p.st.hpRegenMul * dt);
   p.en = Math.min(p.st.maxEn, p.en + p.st.enRegen * (outCombat ? 2.5 : 1) * dt);
+
+  // 翼風で押されている間も壁と島のふちに沿って止まる。
+  if (p.gust) {
+    const g = p.gust;
+    const dist = 6 * (g.t ** 2 - Math.max(0, g.t - dt) ** 2) / 0.4 ** 2;
+    tryMove(p, g.dx * dist, g.dz * dist);
+    g.t -= dt;
+    if (g.t <= 0) p.gust = null;
+  }
 
   // ジャンプ（リープ）
   if (p.leap) {
@@ -634,12 +644,12 @@ export function hitEnemy(e, power, fx) {
   if (power > 0) dmg = Math.max(1, dmg);
   const f = { ...fx };
   if (hasEl(els, '氷')) f.slow = 0.25;
-  if (hasEl(els, '電') && Math.random() < 0.12) f.stun = Math.max(f.stun || 0, 0.6);
+  if (e.type !== 'jadeCore' && hasEl(els, '電') && Math.random() < 0.12) f.stun = Math.max(f.stun || 0, 0.6);
   if (hasEl(els, '火')) f.burn = Math.round(power * 0.1 * p.st.atkF);
   p.lastCombat = G.t;
   const weak = mult > 1.2, resist = mult < 0.95;
   if (dmg > 0) floater(e.x, e.y + e.h, e.z, String(dmg), weak ? '#ffd36e' : resist ? '#c0c0d8' : '#ffffff', weak, weak ? 'crit' : resist ? 'resist' : 'dmg');
-  if (f.stun) floater(e.x, e.y + e.h + 0.6, e.z, 'スタン！', '#ffd93b', false, 'info');
+  if (f.stun && e.type !== 'jadeCore') floater(e.x, e.y + e.h + 0.6, e.z, 'スタン！', '#ffd93b', false, 'info');
   e.bb.hurt = 1; e.bb.flash = 1;
   // 当たった方向へ少しはじかれる（見た目だけ）
   const kd = Math.hypot(e.x - p.x, e.z - p.z) || 1;
@@ -1018,8 +1028,7 @@ export function createEnemy(sp) {
 }
 
 export function clearEnemies() {
-  for (const e of G.enemies.values()) { G.scene.remove(e.bb.root); e.bb.mat.dispose(); }
-  G.enemies.clear();
+  for (const e of G.enemies.values()) removeEnemy(e);
 }
 
 function playersForAI() {
@@ -1043,10 +1052,12 @@ function simulateEnemies(dt) {
     e.blindT = Math.max(0, e.blindT - dt);
     e.slowT = Math.max(0, e.slowT - dt);
     if (e.stunT > 0) { e.stunT -= dt; continue; }
+    if (e.type === 'jadeCore') continue;
     e.atkCd -= dt;
     const leash = e.boss ? 45 : 32;
     let tgt = e.target ? players.find((q) => q.pid === e.target) : null;
     if (e.state === 'return') {
+      if (e.boss && (e.phase || e.weakened || e.windup || G.enemies.has(coreId(e)))) resetBoss(e);
       if (moveEnemyToward(e, e.sx, e.sz, dt, 1.6) < 1) { e.state = 'idle'; e.hp = e.maxHp; e.contrib.clear(); }
       continue;
     }
@@ -1090,7 +1101,7 @@ function moveEnemyToward(e, x, z, dt, mul) {
 
 function enemyAttack(e, tgt) {
   const dx = tgt.x - e.x, dz = tgt.z - e.z, d = Math.hypot(dx, dz) || 1;
-  const nx = dx / d, nz = dz / d;
+  const nx = (dx || dz) ? dx / d : 1, nz = dz / d;
   const el = e.def.el;
   const pw = e.power;
   let ev;
@@ -1110,12 +1121,52 @@ function enemyAttack(e, tgt) {
   spawnEnemyAttack(ev);
 }
 
+const coreId = boss => boss.id + ':core';
+
+function removeEnemy(e) {
+  if (G.player?.target === e) G.player.target = null;
+  G.scene.remove(e.bb.root);
+  // Spriteの共有ジオメトリとテクスチャはほかの敵も使用する。
+  e.bb.mat.dispose();
+  e.bb.shadow.material.dispose();
+  G.enemies.delete(e.id);
+}
+
+function resetBoss(e) {
+  e.phase = 0;
+  e.weakened = false;
+  e.windup = 0;
+  e.bb.hop = 0;
+  const core = G.enemies.get(coreId(e));
+  if (core) removeEnemy(core);
+  for (const tg of G.telegraphs) if (tg.owner === e) tg.cancelled = true;
+}
+
+function summonCore(e, nx, nz) {
+  if (e.weakened || G.enemies.has(coreId(e))) return;
+  // 優先して手前の横に置き、岩や場外に重なるときは別方向を試す。
+  for (let i = 0; i < 8; i++) {
+    const a = Math.atan2(nz, nx) + (i + 1) * Math.PI / 4;
+    const x = e.x + Math.cos(a) * 5, z = e.z + Math.sin(a) * 5;
+    if (!G.world.walkable(x, z) || G.world.obstacles.some(o => Math.hypot(o.x-x, o.z-z) < o.r + 1.3)) continue;
+    const core = createEnemy({ id: coreId(e), type: 'jadeCore', x, z, lv: e.lv, summoned: true });
+    G.net.broadcast({ t: 'spawn', e: enemySnapshotFull(core) });
+    break;
+  }
+}
+
 function bossAttack(e, tgt, nx, nz) {
-  const pw = e.power;
+  const pw = e.power * (e.weakened ? 0.7 : 1);
   const enraged = e.hp < e.maxHp * 0.4;
   e.phase = (e.phase + 1) % 5;
   e.atkCd = enraged ? 1.5 : 2.2;
   const d = Math.hypot(tgt.x - e.x, tgt.z - e.z);
+  if (e.type === 'raishoking' && e.phase === 1) summonCore(e, nx, nz);
+  const special = specialAttack(e, tgt, nx, nz, pw, G.world);
+  if (special) {
+    e.atkCd = special.dl + (special.sweep || 0) + ((special.pulses || 1) - 1) * (special.interval || 0) + (enraged ? 0.45 : 0.85);
+    return special;
+  }
   if (d < 4 && e.phase % 2 === 0) return { k: 'circle', x: e.x, z: e.z, r: 5.5, dl: 1.1, pw: pw * 1.4 };
   switch (e.phase) {
     case 0:
@@ -1131,7 +1182,7 @@ function bossAttack(e, tgt, nx, nz) {
     case 3: {
       // 手下を呼ぶ
       let n = 0;
-      for (const o of G.enemies.values()) if (o.summoned && !o.dead) n++;
+      for (const o of G.enemies.values()) if (o.summoned && o.type !== 'jadeCore' && !o.dead) n++;
       if (n < 4 && e.def.summon) {
         for (let i = 0; i < 2; i++) {
           const a = rand(0, 6.28);
@@ -1153,6 +1204,8 @@ export function spawnEnemyAttack(ev) {
   const e = G.enemies.get(ev.e);
   if (e) { e.bb.lunge = 1; e.bb.charge = ev.dl || 0.3; if (ev.dx !== undefined && Math.abs(ev.dx) > 0.1) e.bb.face = ev.dx > 0 ? -1 : 1; }
   const bossAtk = !!e?.boss;
+  if (ev.move && !e) return;
+  if (ev.move) e.windup = ev.dl + (ev.sweep || 0);
   if (ev.k === 'shot' || ev.k === 'fan') {
     const fire = () => {
       const n = ev.k === 'fan' ? ev.n : 1;
@@ -1164,26 +1217,46 @@ export function spawnEnemyAttack(ev) {
       }
       if (e) e.windup = 0;
     };
-    G.telegraphs.push({ t: ev.dl, fire, obj: null });
+    G.telegraphs.push({ t: ev.dl, fire, obj: null, owner: e });
     return;
   }
   const shapes = ev.k === 'multi' ? ev.pts.map(([x, z]) => ({ k: 'circle', x, z, r: ev.r })) : [ev];
   for (const sh of shapes) {
     const obj = telegraphMesh(sh);
     G.scene.add(obj);
-    G.telegraphs.push({
-      t: ev.dl, max: ev.dl, obj, sh,
+    const tg = {
+      t: ev.dl, max: ev.dl, obj, sh, owner: e, move: ev.move, pulses: ev.pulses,
       fire: () => {
         if (e) e.windup = 0;
+        if (ev.move === 'clock') return; // 回転中に一度だけ判定
+        if (ev.move === 'dive') {
+          e.x = e.tx = sh.x; e.z = e.tz = sh.z;
+          e.bb.hop = 0; e.bb.land = 1; placeUnit(e);
+          shockwave(sh.x, e.y, sh.z, sh.r, '#acf2ff');
+        }
         const p = G.player;
-        if (p && !p.dead && inShape(sh, p.x, p.z, 0.4)) damagePlayer(ev.pw, ev.el);
+        if (p && !p.dead && inShape(sh, p.x, p.z, 0.4)) {
+          damagePlayer(ev.pw, ev.el);
+          if (ev.move === 'gust' && !p.dead) {
+            p.moveTo = null;
+            p.gust = { dx: ev.dx, dz: ev.dz, t: 0.4 };
+          }
+        }
+        if (ev.move === 'storm') lightPillar(sh.x, G.world.heightAt(sh.x, sh.z), sh.z, '#ffe358', 11, 0.34);
         if (sh.k === 'rect') {
           // 直線攻撃は線にそって光る
           for (let s = 1; s < sh.len; s += 2.5) burstFx(sh.x + sh.dx * s, sh.z + sh.dz * s, sh.w * 0.6, ev.el?.[0]);
         } else burstFx(sh.x, sh.z, sh.r || 2, ev.el?.[0]);
-        if (p && Math.hypot(p.x - sh.x, p.z - sh.z) < (bossAtk ? 18 : 9)) { if (bossAtk) { G.shake(0.35); audio.sfx('boom'); } }
+        if (bossAtk && p && Math.hypot(p.x - sh.x, p.z - sh.z) < 18 && (ev.move !== 'storm' || sh === shapes[0])) {
+          G.shake(0.35); audio.sfx('boom');
+        }
       },
-    });
+    };
+    if (ev.move === 'storm') {
+      tg.interval = ev.interval;
+      obj.userData.mat.uniforms.uColor.value.set('#ff9324');
+    }
+    G.telegraphs.push(tg);
   }
 }
 
@@ -1214,6 +1287,21 @@ function telegraphMesh(sh) {
   const m = new THREE.Mesh(geo, mat);
   m.rotation.x = -Math.PI / 2; m.renderOrder = -1;
   g.add(m);
+  if (sh.move === 'clock') {
+    // 金の長針を危険範囲と一緒に回転させる。
+    const tex = canvasTexture('clockHand', 1024, 128, ctx => {
+      ctx.beginPath();
+      for (const [x,y] of [[0,64],[160,38],[730,55],[825,8],[1015,64],[825,120],[730,73],[160,90]]) ctx.lineTo(x,y);
+      ctx.closePath();
+      ctx.fillStyle = '#ffdf83'; ctx.fill();
+      ctx.strokeStyle = '#602744'; ctx.lineWidth = 6; ctx.stroke();
+      ctx.beginPath(); ctx.arc(835,64,27,0,2*Math.PI);
+      ctx.fillStyle = '#943358'; ctx.fill(); ctx.stroke();
+    });
+    const hand = new THREE.Mesh(geo.clone(), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false }));
+    hand.rotation.x = -Math.PI / 2;
+    g.add(hand);
+  }
   if (sh.k !== 'circle') g.rotation.y = -Math.atan2(sh.dz, sh.dx);
   g.userData.mat = mat;
   return g;
@@ -1227,11 +1315,37 @@ function updateTelegraphs(dt) {
       const u = tg.obj.userData.mat.uniforms;
       u.uProg.value = k; u.uTime.value = G.save?.settings.reduceMotion ? 0 : G.t;
     }
-    if (tg.t <= 0) {
+    const e = tg.owner;
+    const cancelled = tg.cancelled || (e?.boss && (e.dead || e.state === 'return' || G.enemies.get(e.id) !== e));
+    if (!cancelled) {
+      if (tg.move === 'dive') {
+        const k = clamp(1 - tg.t / tg.max, 0, 1);
+        const glide = Math.pow(k, 4);
+        e.bb.hop = G.save.settings.reduceMotion ? 0 : Math.sin(k * Math.PI) * 5;
+        e.x = e.tx = lerp(tg.sh.fromX, tg.sh.x, glide);
+        e.z = e.tz = lerp(tg.sh.fromZ, tg.sh.z, glide);
+        placeUnit(e);
+      }
+      if (tg.t > 0) continue;
+      if (tg.move === 'clock') {
+        const sh = tg.sh, p = G.player;
+        tg.obj.rotation.y = -turnHand(sh, -tg.t);
+        if (!tg.hit && p && !p.dead && inShape(sh, p.x, p.z, 0.4)) {
+          damagePlayer(sh.pw, sh.el);
+          tg.hit = true;
+        }
+        if (-tg.t < sh.sweep) continue;
+      }
       tg.fire();
-      if (tg.obj) { G.scene.remove(tg.obj); disposeObj(tg.obj); }
-      G.telegraphs.splice(i, 1);
+      if (tg.pulses > 1) {
+        tg.pulses--;
+        tg.t += tg.interval; tg.max = tg.interval;
+        continue;
+      }
     }
+    if (cancelled && tg.move === 'dive') e.bb.hop = 0;
+    if (tg.obj) { G.scene.remove(tg.obj); disposeObj(tg.obj); }
+    G.telegraphs.splice(i, 1);
   }
 }
 
@@ -1241,11 +1355,12 @@ export function applyEnemyDamage(e, v, fx, pid) {
   e.hp -= v;
   e.hpShowT = 5;
   if (pid) e.contrib.add(pid);
+  if (e.type === 'jadeCore') fx = { burn: fx?.burn };
   if (fx?.blind) e.blindT = Math.max(e.blindT, Math.min(4, fx.blind));
   if (fx?.slow) e.slowT = 1.5;
   if (fx?.stun) e.stunT = Math.max(e.stunT, e.boss ? fx.stun * 0.5 : fx.stun);
   if (fx?.burn) { e.burnT = 3; e.burn = fx.burn; }
-  if (!e.target && pid) { e.target = pid; e.state = 'chase'; }
+  if (e.type !== 'jadeCore' && !e.target && pid) { e.target = pid; e.state = 'chase'; }
   if (e.hp <= 0) {
     e.hp = 0;
     const ev = { t: 'kill', e: e.id, by: [...e.contrib], type: e.type, lv: e.lv, x: e.x, z: e.z };
@@ -1255,6 +1370,7 @@ export function applyEnemyDamage(e, v, fx, pid) {
 }
 
 function respawnEnemy(e) {
+  if (e.boss) resetBoss(e);
   e.dead = false; e.hp = e.maxHp; e.x = e.sx; e.z = e.sz; e.state = 'idle'; e.target = null; e.contrib.clear();
   e.bb.root.visible = true; e.bb.mat.opacity = 1; e.stunT = 0; e.blindT = 0; e.slowT = 0; e.windup = 0;
   resetEnemyLook(e);
@@ -1264,6 +1380,7 @@ function respawnEnemy(e) {
 export function onEnemyKilled(ev) {
   const e = G.enemies.get(ev.e);
   if (e) {
+    if (e.boss) resetBoss(e);
     e.dead = true; e.hp = 0; e.respawnT = e.respawn; e.target = null;
     e.dieT = 0.6;
     e.bb.flash = 1;
@@ -1274,6 +1391,16 @@ export function onEnemyKilled(ev) {
     if (G.player?.target === e) G.player.target = null;
     const p = G.player;
     if (p && Math.hypot(p.x - e.x, p.z - e.z) < 30) audio.sfx('kill');
+  }
+  if (ev.type === 'jadeCore') {
+    const king = [...G.enemies.values()].find(o => o.type === 'raishoking' && coreId(o) === ev.e);
+    if (king && !king.dead) {
+      king.weakened = true;
+      for (const tg of G.telegraphs) if (tg.owner === king && tg.move === 'storm') tg.cancelled = true;
+      G.ui.log('翠晶を破壊！ 雷の床が消え、雷晶キングの攻撃力が30%下がった！', '#8ff0c4');
+      shockwave(ev.x, G.world.heightAt(ev.x, ev.z), ev.z, 5, '#77ffcb');
+    }
+    return;
   }
   if (!ev.by.includes(G.pid)) return;
   // 報酬（倒すのに関わった人それぞれがもらう）
@@ -1481,20 +1608,25 @@ function emitCast(c) {
 //  ネットワーク用のスナップショット
 // ---------------------------------------------------------------------
 export function enemySnapshotFull(e) {
-  return { id: e.id, type: e.type, lv: e.lv, x: +e.x.toFixed(2), z: +e.z.toFixed(2), sx: e.sx, sz: e.sz, hp: Math.round(e.hp), dead: e.dead, blindT: e.blindT, summoned: e.summoned, respawn: e.respawn };
+  return { id: e.id, type: e.type, lv: e.lv, x: +e.x.toFixed(2), z: +e.z.toFixed(2), sx: e.sx, sz: e.sz, hp: Math.round(e.hp), dead: e.dead, blindT: e.blindT, summoned: e.summoned, respawn: e.respawn, weakened: e.weakened, phase: e.phase };
 }
 export function enemySnapshots() {
   const out = [];
-  for (const e of G.enemies.values()) out.push([e.id, +e.x.toFixed(2), +e.z.toFixed(2), Math.round(e.hp), e.dead ? 1 : 0, e.stunT > 0 ? 1 : 0, e.bb.face, +e.blindT.toFixed(2)]);
+  for (const e of G.enemies.values()) out.push([e.id, +e.x.toFixed(2), +e.z.toFixed(2), Math.round(e.hp), e.dead ? 1 : 0, e.stunT > 0 ? 1 : 0, e.bb.face, +e.blindT.toFixed(2), ...(e.boss ? [e.phase, !!e.weakened, e.state === 'return'] : [])]);
   return out;
 }
 export function applyEnemySnapshots(list) {
   const ids = new Set(list.map((r) => r[0]));
-  for (const [id, e] of G.enemies) if (!ids.has(id)) { G.scene.remove(e.bb.root); G.enemies.delete(id); }
-  for (const [id, x, z, hp, dead, stun, face, blindT = 0] of list) {
+  for (const [id, e] of G.enemies) if (!ids.has(id)) removeEnemy(e);
+  for (const [id, x, z, hp, dead, stun, face, blindT = 0, phase, weakened, returning] of list) {
     const e = G.enemies.get(id);
     if (!e) continue;
     e.tx = x; e.tz = z;
+    if (e.boss) {
+      if (returning && e.state !== 'return') resetBoss(e);
+      e.phase = phase || 0; e.weakened = !!weakened;
+      e.state = returning ? 'return' : 'idle';
+    }
     if (!e.dead && dead) { e.dead = true; e.dieT = 0.6; }
     if (e.dead && !dead) { e.dead = false; e.x = x; e.z = z; resetEnemyLook(e); }
     if (hp < e.hp - 0.5) e.hpShowT = 4;
@@ -1505,6 +1637,7 @@ export function replaceEnemies(list) {
   clearEnemies();
   for (const s of list) {
     const e = createEnemy({ id: s.id, type: s.type, x: s.x, z: s.z, lv: s.lv, summoned: s.summoned, respawn: s.respawn });
+    e.phase = s.phase || 0; e.weakened = !!s.weakened;
     e.sx = s.sx; e.sz = s.sz; e.hp = s.hp; e.dead = s.dead; e.blindT = s.blindT || 0;
     if (e.dead) e.bb.root.visible = false;
   }
@@ -1520,7 +1653,7 @@ function updateEnemyVisuals(dt) {
       e.x = lerp(e.x, e.tx, k); e.z = lerp(e.z, e.tz, k);
       e.moving = Math.hypot(e.x - ox, e.z - oz) > dt * 0.3;
     }
-    if (auth) e.windup = Math.max(0, (e.windup || 0) - dt);
+    e.windup = Math.max(0, (e.windup || 0) - dt);
     e.hpShowT = Math.max(0, e.hpShowT - dt);
     if (e.dead) {
       if (e.dieT > 0) {
@@ -1537,7 +1670,7 @@ function updateEnemyVisuals(dt) {
         b.shadow.material.opacity = 1 - k;
         if (e.dieT <= 0) b.root.visible = false;
       }
-      if (e.summoned && auth && e.dieT <= 0) { G.scene.remove(e.bb.root); G.enemies.delete(e.id); }
+      if (e.summoned && auth && e.dieT <= 0) removeEnemy(e);
       continue;
     }
     e.y = G.world.heightAt(e.x, e.z);
@@ -1569,7 +1702,7 @@ export function clearTransient() {
   for (const pr of G.projectiles) { G.scene.remove(pr.obj); if (pr.tg) G.scene.remove(pr.tg); }
   for (const f of G.effects) G.scene.remove(f.obj);
   for (const f of G.fields) G.scene.remove(f.obj);
-  for (const t of G.telegraphs) if (t.obj) G.scene.remove(t.obj);
+  for (const t of G.telegraphs) if (t.obj) { G.scene.remove(t.obj); disposeObj(t.obj); }
   G.projectiles = []; G.effects = []; G.fields = []; G.telegraphs = []; G.floaters = [];
 }
 

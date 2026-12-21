@@ -147,8 +147,12 @@ body[data-zone="red"] #zone { animation: redzone 2.4s ease-in-out infinite; }
 .tbar .ttrail { background: #fff1f4; transition: width .5s .25s ease-out; }
 .tbar .tfill { background: linear-gradient(90deg, #ff4d6a, #ff9cc8); transition: width .1s; }
 .tbar span { position: absolute; inset: 0; font-size: 9.5px; line-height: 12px; font-weight: 900; text-align: center; text-shadow: 0 1px 2px #000; }
-#bossbar { position: absolute; top: calc(var(--st) + 60px); left: 50%; width: min(560px, 64vw); transform: translate(-50%, -10px); opacity: 0; transition: opacity .3s, transform .4s var(--ease-back); text-align: center; }
+#hud:has(#bossbar.show) #zone { visibility: hidden; }
+#bossbar { position: absolute; top: var(--st); left: 50%; width: clamp(280px, 100vw - 740px, 560px); transform: translate(-50%, -10px); opacity: 0; transition: opacity .3s, transform .4s var(--ease-back); text-align: center; }
 #bossbar.show { opacity: 1; transform: translate(-50%, 0); }
+.boss-hint { width: fit-content; margin: 3px auto 0; padding: 3px 12px; color: #ffeda6; background: #241535ed; border: 1px solid #ffce83; border-radius: 16px; font-size: clamp(11px, 2.9vw, 13px); font-weight: 900; }
+.boss-hint:empty { display: none; }
+#bossbar.show:has(.boss-hint:not(:empty)) ~ #target { margin-top: 24px; }
 .bhead { width: fit-content; margin: 0 auto; padding: 2px 12px; background: #261737ed; border-radius: 16px; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 15px; color: #fff; text-shadow: 0 2px 0 #3d2a6b, 0 0 10px rgba(60, 30, 120, .7); }
 .bhead b { font-weight: 900; letter-spacing: .04em; }
 .bb { position: relative; height: 16px; margin-top: 4px; border-radius: 10px; background: rgba(30, 20, 60, .72); border: 2px solid rgba(255, 220, 140, .9); overflow: hidden; box-shadow: 0 4px 18px rgba(255, 93, 115, .35); }
@@ -537,6 +541,9 @@ body.rm *, body.rm *::before, body.rm *::after { animation-duration: .001s !impo
   #panel { bottom: calc(var(--sb) + 110px); }
 }
 
+@media (min-width: 901px) and (max-width: 1019px) and (pointer: fine) {
+  #bossbar { left: 57%; }
+}
 /* スマホ・タブレット（タッチ or 幅900以下） */
 @media (max-width: 900px), (pointer: coarse) and (max-width: 1100px) {
   :root { --sl: max(8px, env(safe-area-inset-left)); --sr: max(8px, env(safe-area-inset-right)); --st: max(8px, env(safe-area-inset-top)); --sb: max(8px, env(safe-area-inset-bottom)); }
@@ -558,7 +565,9 @@ body.rm *, body.rm *::before, body.rm *::after { animation-duration: .001s !impo
   .zoom button { width: 28px; height: 28px; font-size: 14px; }
   #netline { font-size: 10px; padding: 1px 8px 1px 6px; }
   #target { top: calc(var(--st) + 214px); width: min(260px, 68vw); padding: 5px 10px 6px 6px; }
-  #bossbar { top: calc(var(--st) + 200px); width: min(420px, 70vw); }
+  #hud:has(#bossbar.show) #guide { visibility: hidden; }
+  #bossbar { top: calc(var(--st) + 133px); width: min(420px, calc(100vw - 114px)); }
+  .bhead { font-size: 13px; }
   #bossbar.show ~ #target { top: calc(var(--st) + 254px); }
   .timg { width: 36px; height: 36px; }
   #passive { display: none; }
@@ -611,7 +620,7 @@ body.rm *, body.rm *::before, body.rm *::after { animation-duration: .001s !impo
   #guide { display: none; }
   #zone { top: var(--st); left: 50%; transform: translateX(-50%); }
   #target { top: calc(var(--st) + 40px); }
-  #bossbar { top: calc(var(--st) + 36px); }
+  #bossbar { top: var(--st); left: 58%; width: clamp(240px, 100vw - 382px, 330px); }
   #bossbar.show ~ #target { top: calc(var(--st) + 84px); }
   #prompt { bottom: calc(var(--sb) + 64px); }
 

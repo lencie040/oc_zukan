@@ -385,10 +385,12 @@ function paving(mat,geo,mask) {
 export function buildWorld(mapId, quality = 1, opts = {}) {
   const useShadows = opts.shadows !== false;
   const def = MAPS[mapId];
-  const th = THEMES[def.theme];
+  const meadow = mapId === 'bb_meadow';
+  const th = meadow ? { ...THEMES.kurone, flowers: ['#ffca32', '#fff07a', '#fff7b2'], ground: ['#85dba8', '#d7f4a9'] } : THEMES[def.theme];
   const isRay = def.country === 'レー国';
-  // レー国では木・岩を避けて敵や採取物を配置する。画質を変えても当たり判定を共通にする。
-  const density = isRay ? 1 : (0.5 + quality * 0.5);
+  // 木・岩を避けて配置する島では画質によって当たり判定や採取位置が変わらないようにする。
+  const avoidObstacles = isRay || meadow;
+  const density = avoidObstacles ? 1 : (0.5 + quality * 0.5);
   const rng = mulberry32(def.seed);
   const noise = makeNoise(def.seed);
   const R = def.radius;
@@ -662,6 +664,26 @@ export function buildWorld(mapId, quality = 1, opts = {}) {
     group.add(inst); disposables.push(geo, mat);
   }
 
+  // 草原の道しるべ。採取用の柱と違い、小さな結晶が花の間に連なる。
+  const meadowCrystals = [];
+  if (meadow) {
+    const geo = treeGeometry('crystal', th);
+    const mat = toon('#5de1b7', { vertexColors: true, emissive: 0x094337 });
+    const crystals = shadowed(new THREE.InstancedMesh(geo, mat, 24));
+    const dummy = new THREE.Object3D();
+    for (let i = 0; i < 24; i++) {
+      const x = (i % 2 ? 1 : -1) * (4.5 + 1.3 * Math.sin(i * 2.1));
+      const z = (i - 11.5) * 5.5;
+      meadowCrystals.push({ x, z });
+      dummy.position.set(x, heightAt(x, z), z);
+      dummy.scale.setScalar(0.4 + 0.1 * Math.cos(i * 2.3));
+      dummy.rotation.y = i * 2.4;
+      dummy.updateMatrix();
+      crystals.setMatrixAt(i, dummy.matrix);
+    }
+    group.add(crystals); disposables.push(geo, mat);
+  }
+
   // ---- ふちの茂み・岩（そこだけ道が開いている） ----
   {
     const pts = [];
@@ -736,6 +758,17 @@ export function buildWorld(mapId, quality = 1, opts = {}) {
           const a = j * 2.4, radius = 0.25 * j;
           const px = x + Math.cos(a) * radius, pz = z + Math.sin(a) * radius;
           fp.push(px, heightAt(px, pz) + 0.19, pz); fc.push(cc.r, cc.g, cc.b);
+        }
+      }
+    }
+    if (meadow) {
+      // 結晶の根元を囲う小さな花輪。地形・戦闘用の乱数とは分ける。
+      for (const { x, z } of meadowCrystals) {
+        for (let i = 0; i < 18; i++) {
+          const a = i * 2.4, r = 0.65 + (i % 5) * 0.23;
+          const px = x + r * Math.cos(a), pz = z + r * Math.sin(a);
+          fp.push(px, heightAt(px, pz) + 0.2, pz);
+          cc.set(th.flowers[i % th.flowers.length]); fc.push(cc.r, cc.g, cc.b);
         }
       }
     }
@@ -939,7 +972,7 @@ export function buildWorld(mapId, quality = 1, opts = {}) {
           const a = nr() * 6.28, r = (0.15 + Math.sqrt(nr()) * 0.85) * R;
           x = Math.cos(a) * r; z = Math.sin(a) * r;
           if (!freeSpot(x, z, 5, 2.5)) continue;
-          if (isRay && obstacles.some(o => Math.hypot(o.x - x, o.z - z) < o.r + 1.6)) continue;
+          if (avoidObstacles && obstacles.some(o => Math.hypot(o.x - x, o.z - z) < o.r + 1.6)) continue;
           break;
         }
         const mesh = nodeMesh(nd);
@@ -968,9 +1001,11 @@ export function buildWorld(mapId, quality = 1, opts = {}) {
           const a = sr() * 6.28, r = (0.2 + Math.sqrt(sr()) * 0.78) * R;
           x = Math.cos(a) * r; z = Math.sin(a) * r;
           let ok = walkable(x, z) && Math.hypot(x, z) > 14;
+          if (grp.south !== undefined && grp.south !== (z > 0)) continue;
+          if (meadow && spawnList.some(o => Math.hypot(o.x - x, o.z - z) < 10)) continue;
           for (const ex of exits) if ((x - ex.inner.x) ** 2 + (z - ex.inner.z) ** 2 < 22 * 22) ok = false;
           for (const p of portals) if ((x - p.x) ** 2 + (z - p.z) ** 2 < 14 * 14 && p.kind === 'exit') ok = false;
-          if (isRay && obstacles.some(o => Math.hypot(o.x - x, o.z - z) < o.r + 1.3)) ok = false;
+          if (avoidObstacles && obstacles.some(o => Math.hypot(o.x - x, o.z - z) < o.r + 1.3)) ok = false;
           if (isRay && def.boss && Math.hypot(x - def.boss.x, z - def.boss.z) < 18) ok = false;
           if (ok) break;
         }

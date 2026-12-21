@@ -1,3 +1,4 @@
+import { BOSS_HINTS } from './bosses.js';
 import { paintSky, dial } from './sky.js';
 // 画面の表示（HUD・パネル・頭の上の表示・ダメージ数字・ミニマップ・ガイド・タイトル）
 import * as THREE from '../lib/three.module.min.js';
@@ -273,6 +274,8 @@ export function createUI(api) {
     document.body.dataset.zone = d.zone;
     if (!quiet) {
       ui.banner(d.name, d.zone === 'safe' ? `${d.country}・安全な町` : `${ZONE_LABEL[d.zone]}・Lv${d.lv[0]}-${d.lv[1]}`, zc);
+      if (w.id === 'bb_village') ui.log('北の橋を渡ると若雷の草原です。南側のでんでんから挑戦しよう。', '#ffe3ac');
+      if (w.id === 'bb_meadow') ui.log('南はバボ村、北は翠晶の谷（Lv6〜10）。回復薬には星草×3と雲わた×1が必要です。', '#ffe3ac');
       if (d.theme === 'moon') ui.log('東の橋は宵星の花畑へ。北の星門では他国の町に移動できます。', '#ffe3ac');
       if (d.theme === 'lantern') ui.log('北西の灯籠の先に真宵の舞踏宮があります。東の橋の先は赤ゾーンです。', '#ffe3ac');
       if (d.zone === 'red') ui.log('赤ゾーン：ここで倒れるとバッグの素材を半分落とします（倉庫の素材は安全）', '#ff8a9c', 'warning');
@@ -510,6 +513,14 @@ export function createUI(api) {
       el.querySelector('.bels').innerHTML = b.def.el.map(elChip).join('');
       b._tr = b.hp / b.maxHp;
     }
+    const cast = G.telegraphs.find(t => t.owner === b && t.move && !t.cancelled);
+    let hint = BOSS_HINTS[cast?.move] || '';
+    if (b.type === 'raishoking') {
+      if (b.weakened) hint = hint ? hint + '（弱体中）' : '翠晶破壊　攻撃力 −30%';
+      else if (G.enemies.has(b.id + ':core')) hint = cast ? '雷の床 ×3　翠晶を壊して止めよう' : '翠晶を壊すと攻撃力が下がるよ';
+    }
+    const label = el.querySelector('.boss-hint');
+    if (label.textContent !== hint) label.textContent = hint;
     const f = b.hp / b.maxHp;
     el.querySelector('.fill').style.width = (100 * f) + '%';
     el.querySelector('.trail').style.width = (100 * Math.max(f, b._tr ?? f)) + '%';
@@ -750,6 +761,18 @@ export function createUI(api) {
     const p = G.player;
     if (!G.world || !G.camera) return;
     const T = G.t;
+    // 暗転中も中央とHUDは明るく残し、針の予告を読めるようにする。
+    const hand = G.telegraphs.find(t => t.move === 'clock' && !t.cancelled);
+    if (hand && !p.dead && Math.hypot(p.x - hand.sh.x, p.z - hand.sh.z) < 24) {
+      const shade = octx.createRadialGradient(VW/2, VH/2, 0, VW/2, VH/2, Math.hypot(VW, VH)/2);
+      shade.addColorStop(0, '#1809390d');
+      shade.addColorStop(1, '#100525dc');
+      octx.save();
+      octx.globalAlpha = Math.min(1, (hand.max - hand.t) * 2, (hand.sh.sweep + hand.t) * 2);
+      octx.fillStyle = shade;
+      octx.fillRect(0, 0, VW, VH);
+      octx.restore();
+    }
     // ガイドの矢印（プレイヤーの足もとをまわる）
     if (waypoint && !G.warping && !p.dead && Math.hypot(waypoint.x-p.x,waypoint.z-p.z)<3.2) {
       ui.toast(waypoint.name + (waypoint.icon === 'map' ? 'への橋を渡ろう' : 'に到着！'), 'good');
@@ -779,14 +802,15 @@ export function createUI(api) {
       const frac = e.hp / e.maxHp;
       if (e._tr === undefined || frac > e._tr) e._tr = frac; else e._tr = Math.max(frac, e._tr - dt * 0.55);
       const stun = e.stunT > 0 || e.stunned;
-      if (!(hov || tgt || e.hpShowT > 0 || e.boss || stun || e.blindT > 0)) continue;
+      const core = e.type === 'jadeCore';
+      if (!(hov || tgt || core || e.hpShowT > 0 || e.boss || stun || e.blindT > 0)) continue;
       const s = headScreen(e.x, e.y, e.z, e.h + 0.2); if (!s) continue;
       const w = e.boss ? 120 : 62;
       const by = s[1] - 8;
       // 画面上部にボスのHPが出ている間は、頭上には状態異常とターゲットだけを残す。
       if (G.nearBoss !== e) {
         hpBar(s[0], by, w, e.boss ? 7 : 5, frac, e._tr, tgt ? '#ff5d73' : '#ff8fa3');
-        if (hov || tgt || e.boss) outlined(`${e.def.name}  Lv${e.lv}`, s[0], by - 3, lvColor(e.lv - p.cs.lv), e.boss ? 14 : 11.5);
+        if (hov || tgt || core || e.boss) outlined(`${e.def.name}  Lv${e.lv}`, s[0], by - 3, lvColor(e.lv - p.cs.lv), e.boss ? 14 : 11.5);
       }
       if (tgt) arrow(s[0], by - (e.boss ? 30 : 26) - Math.abs(Math.sin(T * 5)) * 5, Math.PI / 2, 9, '#ff5d73');
       if (e.blindT > 0) outlined('暗闇 ' + Math.ceil(e.blindT) + '秒', s[0], by + 18, '#eddcff', 12, 900, 4);
@@ -845,7 +869,7 @@ export function createUI(api) {
     if (!p.dead && !G.warping) {
       let delay = Infinity;
       for (const tg of G.telegraphs) {
-        if (tg.sh && tg.t < delay && inShape(tg.sh,p.x,p.z,.4)) delay = tg.t;
+        if (tg.sh && tg.t > 0 && tg.t < delay && inShape(tg.sh,p.x,p.z,.4)) delay = tg.t;
       }
       if (Number.isFinite(delay)) {
         const pos = toScreen(p.x,p.y,p.z);

@@ -211,6 +211,8 @@ export const ENEMIES = {
   yoibane: { name: 'よいばね', el: ['飛'], look: 'moth', color: '#b099ff', accent: '#fff1a7', size: 1.1, hp: 0.9, atk: 0.9, spd: 2.8, ai: 'shot', range: 7, aggro: 10, exp: 1, drops: { cotton: 0.4, starshard: 0.12 } },
   tomoribi: { name: 'ともりび', el: ['光'], look: 'lantern', color: '#ff986e', accent: '#fff3a0', size: 1.25, hp: 1.3, atk: 1.15, spd: 2.2, ai: 'lob', range: 8, aggro: 11, exp: 1.45, drops: { starshard: 0.35, herb: 0.25 } },
   akabane: { name: 'あかばね', el: ['火', '飛'], look: 'moth', color: '#fb567c', accent: '#ffd593', size: 1.6, hp: 1.8, atk: 1.45, spd: 3.4, ai: 'line', range: 9, aggro: 12, exp: 1.9, drops: { thunder: 0.3, starshard: 0.3 } },
+  // 雷晶キングの破壊可能な翠晶。移動・攻撃・討伐報酬はなし。
+  jadeCore: { name: '雷を宿す翠晶', el: ['電'], look: 'core', color: '#28d7af', accent: '#fff280', size: 2.2, hp: 1.1, atk: 0, spd: 0, ai: 'core', exp: 0 },
   // ボス
   nox: { name: '仮面公ノクス', el: ['飛', '闇'], look: 'moth', color: '#7533ac', accent: '#ffbf83', size: 4.6, hp: 15, atk: 1.55, spd: 2.3, ai: 'boss', range: 12, aggro: 16, exp: 33, boss: true, drops: { bond: 1, starshard: 1, thunder: 0.7 }, summon: 'yoibane' },
   oogumo:    { name: 'おおぐもドリ', el: ['飛', '氷'], look: 'bird', color: '#ffffff', accent: '#9fd2ff', size: 4.2, hp: 14, atk: 1.6, spd: 3.0, ai: 'boss', range: 12, aggro: 16, exp: 25, boss: true, drops: { bond: 1, starshard: 1, ice: 1 }, summon: 'kumopoko' },
@@ -333,7 +335,7 @@ export const MAPS = {
   bb_village: {
     name: 'バボ村', country: 'バボ国', planet: 'クロネ星', system: 'クロネ星系', galaxy: 'ハニョ銀河',
     zone: 'safe', lv: [1, 1], theme: 'kurone', radius: 62, seed: 606, town: 'village', hills: 0.6,
-    exits: [{ dir: 'n', to: 'bb_valley' }],
+    exits: [{ dir: 'n', to: 'bb_meadow' }],
     gate: { x: -30, z: 14 },
     npcs: [
       { kind: 'chara', x: 14, z: -12 }, { kind: 'craft', x: 24, z: 4 },
@@ -341,10 +343,22 @@ export const MAPS = {
     ],
     spawns: [], nodes: [],
   },
+  bb_meadow: {
+    name: '若雷の草原', country: 'バボ国', planet: 'クロネ星', system: 'クロネ星系', galaxy: 'ハニョ銀河',
+    zone: 'blue', lv: [1, 5], theme: 'kurone', radius: 78, seed: 616, hills: 0.8, treeDensity: 0.65,
+    exits: [{ dir: 's', to: 'bb_village' }, { dir: 'n', to: 'bb_valley' }],
+    spawns: [
+      { type: 'denden', n: 8, lv: [1, 2], south: true },
+      { type: 'happara', n: 4, lv: [2, 3], south: true },
+      { type: 'denden', n: 6, lv: [3, 4], south: false },
+      { type: 'happara', n: 6, lv: [4, 5], south: false },
+    ],
+    nodes: [{ type: 'herb', n: 14 }, { type: 'cotton', n: 12 }, { type: 'stone', n: 10 }],
+  },
   bb_valley: {
     name: '翠晶の谷', country: 'バボ国', planet: 'クロネ星', system: 'クロネ星系', galaxy: 'ハニョ銀河',
     zone: 'yellow', lv: [6, 10], theme: 'kurone', radius: 102, seed: 707, hills: 2.4,
-    exits: [{ dir: 's', to: 'bb_village' }, { dir: 'e', to: 'bb_wilds' }],
+    exits: [{ dir: 's', to: 'bb_meadow' }, { dir: 'e', to: 'bb_wilds' }],
     spawns: [{ type: 'denden', n: 12, lv: [6, 9] }, { type: 'happara', n: 9, lv: [7, 10] }],
     nodes: [{ type: 'jade', n: 12 }, { type: 'herb', n: 8 }, { type: 'cotton', n: 6 }],
   },

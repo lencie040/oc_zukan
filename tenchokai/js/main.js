@@ -186,7 +186,7 @@ async function loadMap(id, opts = {}) {
   if (!G.player) createPlayer(x, z);
   else {
     const p = G.player;
-    p.x = x; p.z = z; p.moveTo = null; p.target = null; p.gatherNode = null; p.interact = null; p.channel = null; p.leap = null; p.queue = [];
+    p.x = x; p.z = z; p.moveTo = null; p.target = null; p.gatherNode = null; p.interact = null; p.channel = null; p.leap = null; p.gust = null; p.queue = [];
     G.scene.add(p.bb.root); // タイトル→ゲームのときなどに外れていても戻す
   }
   camFollow.set(x, w.heightAt(x, z), z);

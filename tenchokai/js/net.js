@@ -2,6 +2,8 @@
 // しくみ：マップごとに「部屋ID」がある。最初に入った人がその部屋ID名で待ち受けて“ホスト”になり、
 // 後から来た人はホストにつなぐ。ホストが敵を動かし、みんなに配る。ホストが抜けたら残った誰かが引き継ぐ。
 
+import { MAPS } from './data.js';
+
 const ROOM_PREFIX = 'tenchokai-oczukan-v1-';
 
 function peerOptions() {
@@ -59,7 +61,8 @@ export class Net {
 
   setMode(m) { this.mode = m; this.h.modeChanged?.(m); }
 
-  roomId() { return ROOM_PREFIX + this.mapId; }
+  // 旧版のクライアントは翠晶や新しい攻撃を再生できないため、ダンジョンのみ部屋を分ける。
+  roomId() { return ROOM_PREFIX + this.mapId + (MAPS[this.mapId]?.dungeon ? '-v2' : ''); }
 
   // 部屋IDを取りに行く（取れたらホスト）
   claim(token) {

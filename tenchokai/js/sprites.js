@@ -166,6 +166,22 @@ const DRAW = {
     g.beginPath(); g.moveTo(128, 40); g.lineTo(128, 110); g.strokeStyle = 'rgba(61,53,102,0.5)'; g.stroke();
     eyes(g, 128, 146, 26, 11); blush(g, 128, 170, 40);
   },
+  core(g, d) {
+    // 金の枠と稲妻の紋章で、採取用の翠晶と区別する。
+    function facet(points, color, stroke = false) {
+      g.beginPath();
+      for (const [x, y] of points) g.lineTo(x, y);
+      g.closePath(); g.fillStyle = color; g.fill();
+      if (stroke) { g.lineWidth = 6; g.strokeStyle = LINE; g.stroke(); }
+    }
+    g.lineJoin = 'round';
+    facet([[128, 9], [207, 112], [128, 244], [49, 112]], d.accent, true);
+    facet([[128, 26], [194, 112], [128, 223], [62, 112]], d.color);
+    facet([[128, 26], [128, 120], [62, 112]], '#dcfff6');
+    facet([[194, 112], [128, 223], [128, 120]], '#397797');
+    facet([[143, 58], [91, 134], [124, 130], [110, 180], [165, 103], [133, 108]], d.accent, true);
+    for (const x of [26, 230]) facet([[x, 99], [x+12, 125], [x, 152], [x-12, 125]], d.accent, true);
+  },
   golem(g, d) {
     g.lineWidth = 3; g.strokeStyle = LINE;
     for (const s of [-1, 1]) { g.beginPath(); g.roundRect(128 + s * 74 - 20, 120, 40, 80, 14); g.fillStyle = d.accent; g.fill(); g.stroke(); }
