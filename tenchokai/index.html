@@ -64,7 +64,7 @@
       <span class="compass">N</span>
       <div class="zoom"><button id="zoom-in" aria-label="ズームイン"><i data-icon="plus"></i></button><button id="zoom-out" aria-label="ズームアウト"><i data-icon="minus"></i></button></div>
     </div>
-    <div id="netline" data-mode="solo"><i class="dot"></i><span id="netstatus">オフライン</span> <span id="players"></span></div>
+    <div id="netline" data-mode="solo"><i class="dot"></i><span id="netstatus">オフライン</span> <span id="players"></span><button id="pvp" title="対人戦（P）" aria-label="PvP 対人戦">PvP</button></div>
   </div>
 
   <button id="route" hidden></button>
@@ -144,7 +144,7 @@
     <div id="starter" role="radiogroup" aria-label="はじめのキャラ"></div>
     <div class="tform">
       <label class="field"><span>なまえ</span><input id="title-name" maxlength="12" placeholder="たびびと" autocomplete="nickname"></label>
-      <label class="switch"><input type="checkbox" id="title-online" checked><i></i><span>オンライン<small>同じマップの人と会える</small></span></label>
+      <label class="switch"><input type="checkbox" id="title-online" checked><i></i><span>オンライン<small>協力・対戦（黄と赤は自由PvP）</small></span></label>
     </div>
     <button id="title-start" class="cta">冒険をはじめる</button>
     <p class="tiny"><a href="../">← オリキャラ図鑑に戻る</a><button id="title-reset" class="linkbtn">データを消す</button></p>

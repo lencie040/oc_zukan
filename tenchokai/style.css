@@ -683,3 +683,17 @@ body.rm *, body.rm *::before, body.rm *::after { animation-duration: .001s !impo
 .tackle i { display:block; height:7px; }
 #wind { touch-action:none; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; }
 #wind[aria-pressed=true] { background:#5749a9; box-shadow:0 2px #423279; }
+
+/* ミニマップの下から、タッチでも対戦の申請・返答を行えるようにする。 */
+#netline { padding-right: 2px; }
+#pvp { border: 0; border-radius: 999px; padding: 6px 11px; background: #6754bb; color: white; font-size: 12px; font-weight: 900; }
+body:is([data-zone="yellow"],[data-zone="red"]) #pvp, #pvp.invite { background: #bb3156; }
+#pvp.invite { box-shadow: 0 0 0 3px #ffd36e; }
+#pvp:hover { filter: brightness(1.13); }
+#panel[data-kind="pvp"] .grow { overflow-wrap: anywhere; }
+#panel[data-kind="pvp"] .row > :last-child { text-align: right; }
+#panel[data-kind="pvp"] [data-pvp="cancel"] { background: #766998; box-shadow: 0 3px 0 #544673; }
+@media (max-width: 600px) {
+  #netline:has(#pvp.invite) #netstatus { display: none; }
+  #pvp { padding: 6px 8px; }
+}

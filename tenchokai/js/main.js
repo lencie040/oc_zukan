@@ -10,6 +10,7 @@ import {
   applyEnemyDamage, applyGather, enemySnapshotFull, enemySnapshots, applyEnemySnapshots, replaceEnemies,
   spawnEnemyAttack, onEnemyKilled, charById,
 } from './game.js';
+import { PvPSession } from './pvp-session.js';
 import { Net } from './net.js';
 import { createUI, showTitle } from './ui.js';
 import { PostFX } from './post.js';
@@ -56,14 +57,16 @@ const pxScale = () => renderer.domElement.height / (2 * Math.tan(THREE.MathUtils
 
 // ---------------- オンライン ----------------
 let ui = null;
+const pvp = G.pvp = new PvPSession();
+const seconds = () => performance.now() / 1000;
 const net = new Net({
+  localPid: G.pid,
   status: (t) => ui?.status(t),
-  modeChanged: (m) => ui?.netMode?.(m),
+  modeChanged: (m) => { clearRemotes(); pvp.reset(m); ui?.netMode?.(m); },
   remoteCount: () => G.remotes.size,
   onBecomeHost: () => {
     // それまで受け取っていた敵の状態をそのまま引き継いで、自分が動かす
     for (const e of G.enemies.values()) { e.state = e.dead ? 'idle' : 'chase'; e.target = null; e.windup = 0; e.respawnT = e.respawnT || e.respawn; }
-    clearRemotes(); // 残っている人はつなぎ直してくる
   },
   onBecomeClient: () => { net.toHost({ t: 'hello', ...myState() }); },
   onLeave: (pid) => removeRemote(pid),
@@ -72,14 +75,22 @@ const net = new Net({
     switch (d.t) {
       case 'hello':
         upsertRemote({ ...d, pid });
+        pvp.room.join(pid, seconds());
         net.sendTo(conn, {
-          t: 'welcome',
+          t: 'welcome', pvp: pvp.room.snapshot(seconds()),
           enemies: [...G.enemies.values()].map(enemySnapshotFull),
           nodes: G.world.nodes.map((n) => n.charges),
           players: [myState(), ...[...G.remotes.values()].filter((r) => r.pid !== pid).map(remoteState)],
         });
         break;
-      case 'st': upsertRemote({ ...d, pid }); break;
+      case 'st':
+        if (!G.remotes.has(pid)) pvp.room.join(pid, seconds());
+        upsertRemote({ ...d, pid });
+        break;
+      case 'pvp':
+        pvp.room.request(pid, d, seconds());
+        if (d.action === 'accept') syncT = 0;
+        break;
       case 'cast': remoteCast({ ...d, from: pid }); net.broadcast({ ...d, from: pid }, conn); break;
       case 'dmg': applyEnemyDamage(G.enemies.get(d.e), Number(d.v) || 0, d.fx || {}, pid); break;
       case 'gather': applyGather(d.n); break;
@@ -98,11 +109,14 @@ const net = new Net({
         replaceEnemies(d.enemies || []);
         (d.nodes || []).forEach((c, i) => { if (G.world.nodes[i]) G.world.nodes[i].charges = c; });
         for (const s of d.players || []) upsertRemote(s);
+        pvp.sync(d.pvp);
         break;
+      case 'pvpEvent': pvp.receive(d); break;
       case 'ps': {
         const seen = new Set();
         for (const s of d.p) { if (s.pid !== G.pid) { upsertRemote(s); seen.add(s.pid); } }
         for (const pid of [...G.remotes.keys()]) if (!seen.has(pid)) removeRemote(pid);
+        pvp.sync(d.pvp);
         break;
       }
       case 'es': applyEnemySnapshots(d.e); break;
@@ -127,10 +141,10 @@ G.net = net;
 
 function myState() {
   const p = G.player;
-  return { pid: G.pid, n: G.save.name, c: p.ch.id, x: +p.x.toFixed(2), z: +p.z.toFixed(2), f: p.bb.face, hp: Math.round(p.hp), mhp: p.st.maxHp, lv: p.cs.lv, d: p.dead ? 1 : 0, m: p.moving ? 1 : 0 };
+  return { pid: G.pid, n: G.save.name, c: p.ch.id, x: +p.x.toFixed(2), z: +p.z.toFixed(2), f: p.bb.face, hp: Math.round(p.hp), mhp: p.st.maxHp, lv: p.cs.lv, stars: p.cs.stars, d: p.dead ? 1 : 0, m: p.moving ? 1 : 0 };
 }
 function remoteState(r) {
-  return { pid: r.pid, n: r.name, c: r.c, x: +r.x.toFixed(2), z: +r.z.toFixed(2), f: r.bb.face, hp: r.hp, mhp: r.mhp, lv: r.lv, d: r.dead ? 1 : 0 };
+  return { pid: r.pid, n: r.name, c: r.c, x: +r.x.toFixed(2), z: +r.z.toFixed(2), f: r.bb.face, hp: r.hp, mhp: r.mhp, lv: r.lv, stars: r.stars, d: r.dead ? 1 : 0 };
 }
 let syncT = 0;
 function netSync(dt) {
@@ -139,7 +153,7 @@ function netSync(dt) {
   syncT = 0.1;
   if (net.mode === 'client') net.toHost({ t: 'st', ...myState() });
   else if (net.mode === 'host' && net.conns.size) {
-    net.broadcast({ t: 'ps', p: [myState(), ...[...G.remotes.values()].map(remoteState)] });
+    net.broadcast({ t: 'ps', pvp: pvp.state, p: [myState(), ...[...G.remotes.values()].map(remoteState)] });
     net.broadcast({ t: 'es', e: enemySnapshots() });
   }
 }
@@ -276,7 +290,7 @@ function updateMarkers(dt) {
   const h = G.hover;
   let hv = null, hr = 2, hc = '#ffffff';
   if (h && w && !G.warping) {
-    if (h.kind === 'enemy' && h.obj !== tg) { hv = h.obj; hr = Math.max(2.2, h.obj.radius * 3.2); }
+    if ((h.kind === 'enemy' || h.kind === 'player') && h.obj !== tg) { hv = h.obj; hr = Math.max(2.2, h.obj.radius * 3.2); }
     else if (h.kind === 'node') { hv = h.obj; hr = 2.6; hc = '#bff3df'; }
     else if (h.kind === 'npc' || h.kind === 'gate') { hv = h.obj; hr = h.kind === 'gate' ? 6 : 3.6; hc = '#ffe6a8'; }
   }
@@ -320,7 +334,8 @@ function findHover() {
   const [mx, my] = mouseScreen;
   let best = null, bd = 1e9;
   camUp.setFromMatrixColumn(camera.matrixWorld, 1);
-  for (const e of G.enemies.values()) {
+  const groups = G.world.def.zone === 'safe' ? [G.enemies] : [G.enemies, G.remotes];
+  for (const group of groups) for (const e of group.values()) {
     if (e.dead) continue;
     const top = screenOf(e.x + camUp.x * e.h, e.y + camUp.y * e.h, e.z + camUp.z * e.h), bot = screenOf(e.x, e.y, e.z);
     if (!top || !bot) continue;
@@ -330,7 +345,7 @@ function findHover() {
     const pad = G.touchMode ? 1.35 : 1;
     const dx = (mx - cx) / (hh * 0.45 * pad), dy = (my - cy) / (hh * 0.6 * pad);
     const d = dx * dx + dy * dy;
-    if (d < 1 && d < bd) { bd = d; best = { kind: 'enemy', obj: e }; }
+    if (d < 1 && d < bd) { bd = d; best = { kind: e.pid ? 'player' : 'enemy', obj: e }; }
   }
   if (best) return best;
   const w = G.world;
@@ -353,6 +368,11 @@ function clickAt() {
   if (!p || p.dead || G.warping) return;
   const h = findHover();
   p.interact = null; p.gatherNode = null;
+  if (h?.kind === 'player') {
+    if (pvp.select(h.obj.pid)) audio.sfx('target');
+    else ui.openPanel('pvp');
+    return;
+  }
   if (h?.kind === 'enemy') { if (p.target !== h.obj) audio.sfx('target'); p.target = h.obj; p.moveTo = null; return; }
   if (h?.kind === 'node') { p.target = null; p.moveTo = null; p.gatherNode = h.obj; audio.sfx('tap'); return; }
   if (h?.kind === 'npc' || h?.kind === 'gate') { p.target = null; p.moveTo = null; p.interact = h.obj; audio.sfx('tap'); return; }
@@ -427,6 +447,7 @@ addEventListener('keydown', (ev) => {
   }
   if (k === 'c') ui.togglePanel('charaView');
   if (k === 'b' || k === 'i') ui.togglePanel('bag');
+  if (k === 'p') ui.togglePanel('pvp');
   if (k === 'm') ui.togglePanel('map');
   if (k === 'l') ui.togglePanel('life');
   if (k === 'f') interactNearest();
@@ -499,8 +520,12 @@ function tick(dt) {
     if (mouseDown && G.player.moveTo) { const g = groundPoint(false); if (g) G.player.moveTo = { x: g.x, z: g.z }; }
     const g = groundPoint(false); if (g) { G.aim.x = g.x; G.aim.z = g.z; }
     G.hover = findHover();
-    canvas.dataset.cur = G.hover?.kind === 'enemy' ? 'enemy' : G.hover ? 'use' : '';
+    canvas.dataset.cur = (G.hover?.kind === 'enemy' || (G.hover?.kind === 'player' && pvp.canAttack(G.hover.obj.pid))) ? 'enemy' : G.hover ? 'use' : '';
     updateGame(dt, input);
+    // 決闘の開始を最初の攻撃より先に全員へ届ける。
+    const duel = pvp.duel;
+    pvp.tick();
+    if (duel?.active !== pvp.duel?.active) syncT = 0;
     netSync(dt);
     ui.setPrompt(G.player.dead ? null : nearestInteract());
     bossCheck(dt);

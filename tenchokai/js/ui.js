@@ -295,6 +295,7 @@ export function createUI(api) {
         return `${dir}の橋は${dest.name}（Lv${dest.lv.join('〜')}）へ`;
       });
       if (paths.length) ui.log(paths.join('、') + '。', '#ffe3ac', 'map');
+      if (G.save.settings.online && ['yellow', 'red'].includes(d.zone)) ui.log('自由PvPエリアです。入場保護が切れると他のプレイヤーから攻撃されます。', '#ffb5be', 'sword');
       if (d.zone === 'red') ui.log('赤ゾーン：ここで倒れるとバッグの素材を半分落とします（倉庫の素材は安全）', '#ff8a9c', 'warning');
       if (d.dungeon) ui.log('ダンジョン：奥にボスがいます。足もとの赤い予告に気をつけて', '#c9b6ff', 'dungeon');
     }
@@ -375,7 +376,7 @@ export function createUI(api) {
     if (!G.player || G.player.dead) return;
     pulse(slotBtn(id), 'press', 160);
     if (id === 'potion') usePotion();
-    else if (id === 'basic') api.targetNearest();
+    else if (id === 'basic') { if (!G.player.target?.pid) api.targetNearest(); }
     else castSlot(id);
   };
   ui.slotFail = (id) => pulse(slotBtn(id), 'fail', 360);
@@ -481,6 +482,8 @@ export function createUI(api) {
     if (p.buffs.speed?.t > 0 && p.buffs.speed.mul > 1) bf.push(`<span class="buff good" title="移動速度アップ">${icon('wing')}×${p.buffs.speed.mul}</span>`);
     if (p.buffs.revive) bf.push(`<span class="buff gold" title="倒れても一度だけ立ち上がる">${icon('spark')}復活${Math.round(p.buffs.revive.p * 100)}%</span>`);
     if (p.buffs.slow?.t > 0) bf.push(`<span class="buff bad" title="移動が遅くなる">${icon('snow')}スロー${sec(p.buffs.slow.t)}</span>`);
+    if (p.buffs.blind?.t > 0) bf.push(`<span class="buff bad" title="攻撃できない">暗闇${sec(p.buffs.blind.t)}</span>`);
+    if (G.pvp.state.guards.includes(G.pid)) bf.push('<span class="buff good">PvP保護中</span>');
     if (p.buffs.stun?.t > 0) bf.push(`<span class="buff bad" title="動けない">${icon('stun')}スタン${sec(p.buffs.stun.t)}</span>`);
     if (p.buffs.root?.t > 0) bf.push(`<span class="buff" title="その場から動けない">${icon('lock')}硬直${sec(p.buffs.root.t)}</span>`);
     const html = bf.join('');
@@ -488,6 +491,7 @@ export function createUI(api) {
     const players = $('#players');
     const count = G.net.mode === 'solo' ? '' : `${G.net.count}人`;
     if (players.textContent !== count) players.innerHTML = count ? icon('chara') + esc(count) : '';
+    updatePvP();
     updateTarget();
     updateBoss();
   }
@@ -504,7 +508,7 @@ export function createUI(api) {
   let tgtShown = null;
   function updateTarget() {
     const p = G.player;
-    let t = p.target || (G.hover?.kind === 'enemy' ? G.hover.obj : null);
+    let t = p.target || (['enemy', 'player'].includes(G.hover?.kind) ? G.hover.obj : null);
     if (t && (t.dead || (G.nearBoss === t))) t = null;
     const tf = $('#target');
     if (!t) { tf.classList.remove('show'); tgtShown = null; return; }
@@ -516,7 +520,7 @@ export function createUI(api) {
       const col = diff >= 4 ? '#ff6b81' : diff >= 2 ? '#ffb36e' : diff <= -5 ? '#b8b8d0' : '#ffffff';
       const m = elemMult(p.ch.elements, t.def.el);
       const eff = m > 1.05 ? '<span class="eff good">弱点！</span>' : m < 0.95 ? '<span class="eff bad">いまひとつ</span>' : '';
-      tf.querySelector('.timg').style.backgroundImage = `url(${enemyIcon(t)})`;
+      tf.querySelector('.timg').style.backgroundImage = `url(${t.pid ? imgUrl(t.ch) : enemyIcon(t)})`;
       tf.querySelector('.tn').innerHTML = `${esc(t.def.name)} <span class="tl" style="color:${col}">Lv${t.lv}</span>`;
       tf.querySelector('.tels').innerHTML = t.def.el.map(elChip).join('') + eff;
       t._tr = t.hp / t.maxHp;
@@ -708,6 +712,7 @@ export function createUI(api) {
       <li><b>属性</b>：相性のいい敵には「弱点！」と表示され、ダメージが大きくなります。</li>
       <li><b>敵の攻撃</b>：足もとに赤い予告が出たら、満ちる前に外へ。</li>
       <li><b>ダンジョン</b>：ボスを倒すと「絆の結晶」。キャラの解放や高い覚醒に使います。</li>
+      <li><b>P またはミニマップ下の PvP</b> で対戦。青は双方の同意で決闘、黄・赤では自由に攻撃できます。赤での敗北はバッグの素材を半分失います。</li>
       <li><b>オンライン</b>：同じマップにいる人と一緒に敵を倒せます（倒した人それぞれに報酬）。</li></ul>`;
   }
 
@@ -849,8 +854,9 @@ export function createUI(api) {
     // 他プレイヤー
     for (const r of G.remotes.values()) {
       const s = headScreen(r.x, r.y, r.z, r.bb.h + 0.15); if (!s) continue;
-      hpBar(s[0], s[1] - 6, 50, 4, r.mhp ? r.hp / r.mhp : 1, 0, '#5fd38a');
-      outlined(`${r.name}  Lv${r.lv || 1}`, s[0], s[1] - 9, '#c8ffe0', 11.5);
+      const hostile = G.pvp.canAttack(r.pid);
+      hpBar(s[0], s[1] - 6, 50, 4, r.mhp ? r.hp / r.mhp : 1, 0, hostile ? '#ff4766' : '#5fd38a');
+      outlined(`${r.name}  Lv${r.lv || 1}`, s[0], s[1] - 9, hostile ? '#ff98ab' : '#c8ffe0', 11.5);
       const b = bubbles.get(r.pid);
       if (b) { b.t += dt; if (b.t > 4.5) bubbles.delete(r.pid); else bubble(b.text, s[0], s[1] - 26, b.t); }
     }
@@ -876,7 +882,7 @@ export function createUI(api) {
     }
     // ねらっている施設・素材
     const h = G.hover;
-    if (h && h.kind !== 'enemy') {
+    if (h && h.kind !== 'enemy' && h.kind !== 'player') {
       const o = h.obj;
       const s = toScreen(o.x, G.world.heightAt(o.x, o.z) + (h.kind === 'node' ? 2.2 : 3.4), o.z);
       if (s) {
@@ -1050,7 +1056,7 @@ export function createUI(api) {
       if (e.boss) drawIcon(g, 'crown', e.x * sc, e.z * sc, 16);
     }
     for (const r of G.remotes.values()) {
-      g.fillStyle = '#2fbf6a'; g.strokeStyle = '#fff'; g.lineWidth = 1.2;
+      g.fillStyle = G.pvp.canAttack(r.pid) ? '#ff365a' : '#2fbf6a'; g.strokeStyle = '#fff'; g.lineWidth = 1.2;
       g.beginPath(); g.arc(r.x * sc, r.z * sc, 3.4, 0, Math.PI * 2); g.fill(); g.stroke();
     }
     if (waypoint) {
@@ -1089,7 +1095,7 @@ export function createUI(api) {
     const fresh = openKind !== kind || !ui.isPanelOpen();
     if (kind !== 'life') lifePanel.cancel();
     openKind = kind;
-    $('#panel-title').innerHTML = `<span class="pic">${icon(kind === 'charaView' ? 'chara' : kind)}</span>${esc(title)}`;
+    $('#panel-title').innerHTML = `<span class="pic">${icon(kind === 'pvp' ? 'sword' : kind === 'charaView' ? 'chara' : kind)}</span>${esc(title)}`;
     pbody.innerHTML = html;
     panel.dataset.kind = kind;
     panel.classList.add('show');
@@ -1105,6 +1111,62 @@ export function createUI(api) {
   const canPay = (cost) => Object.entries(cost).every(([k, v]) => countItem(k, inTown()) >= v);
   const rerender = () => { if (openKind) ui.openPanel(openKind, true); };
 
+  // 対戦の状態が変わった時だけボタンを作り直し、HP・距離の更新中もタップできるようにする。
+  const pvpButton = $('#pvp');
+  pvpButton.onclick = () => ui.togglePanel('pvp');
+  let pvpKey = '';
+  function updatePvP() {
+    const v = G.pvp;
+    const label = v.incoming ? 'PvP 申請あり' : v.duel?.active ? '決闘中' : 'PvP';
+    if (pvpButton.textContent !== label) pvpButton.textContent = label;
+    pvpButton.classList.toggle('invite', !!v.incoming);
+    if (openKind !== 'pvp') return;
+    const key = JSON.stringify([G.world.id, G.net.mode, G.save.pvp, v.state, G.player.dead, G.player.target?.pid,
+      [...G.remotes.values()].map(r => [r.pid, r.name, r.dead, r.lv])]);
+    if (key !== pvpKey) { pvpKey = key; rerender(); }
+    for (const el of pbody.querySelectorAll('[data-vitals]')) {
+      const r = G.remotes.get(el.dataset.vitals);
+      if (r && el.textContent !== vitals(r)) el.textContent = vitals(r);
+    }
+  }
+
+  function vitals(r) {
+    return r.dead ? '戦闘不能' : 'HP ' + r.hp + ' / ' + r.maxHp + '　' + Math.round(Math.hypot(G.player.x - r.x, G.player.z - r.z)) + 'm';
+  }
+
+  function pvpHtml() {
+    const v = G.pvp, zone = G.world.def.zone, stat = G.save.pvp;
+    const rules = {
+      safe: '町では攻撃できません。青ゾーンで友達と決闘できます。',
+      blue: 'お互いが同意したら、決闘相手への自動攻撃が始まります。申請は20秒間有効です。敗北時の素材の損失はありません。',
+      yellow: '相手の同意なしで攻撃できます。倒されても素材は失いません。',
+      red: '相手の同意なしで攻撃できます。倒れるとバッグの素材を種類ごとに半分失います。倉庫と回復薬は安全です。',
+    };
+    const list = [...G.remotes.values()].map(r => {
+      const id = r.pid;
+      const button = (act, label) => '<button class="btn" data-pvp="' + act + '" data-pid="' + esc(id) + '">' + label + '</button>';
+      const d = v.duel;
+      let actions = '';
+      if (r.dead || G.player.dead || zone === 'safe') actions = '';
+      else if (v.canAttack(id)) {
+        actions = G.player.target === r ? button('stop', '攻撃停止') : button('attack', '攻撃');
+        if (d?.active) actions += button('cancel', '決闘終了');
+      } else if (zone !== 'blue') actions = '<small>入場保護中</small>';
+      else if (d?.from === id) actions = button('accept', '受ける') + button('cancel', '断る');
+      else if (d?.to === id) actions = button('cancel', '申請取消');
+      else if (d || v.state.pairs.some(pair => pair.from === id || pair.to === id)) actions = '<small>決闘・申請中</small>';
+      else actions = button('invite', '決闘申請');
+      return `<div class="row"><div class="grow"><b>${esc(r.name)}　Lv${r.lv}</b><br><small data-vitals="${esc(id)}">${vitals(r)}</small></div><div>${actions}</div></div>`;
+    }).join('');
+    const online = ['host', 'client'].includes(G.net.mode);
+    return `<div class="wallet">${icon('sword')} <b>${stat?.wins || 0}勝　${stat?.losses || 0}敗</b></div>
+      <h4>${esc(G.world.def.name)} ・ ${ZONE_LABEL[zone]}</h4><p class="hint">${rules[zone]}</p>
+      ${zone === 'yellow' || zone === 'red' ? '<p class="hint">入場から5秒間は対人攻撃を受けず、自分からも攻撃できません。</p>' : ''}
+      <h4>同じマップのプレイヤー</h4>
+      ${list || '<p class="empty">' + (online ? 'ほかのプレイヤーを待っています。友達と同じマップに集まろう！' : G.net.mode === 'connecting' ? 'オンラインに接続中…' : 'オンライン接続が必要です。設定と通信状態を確認してください。') + '</p>'}
+      <h4>対戦のしかた</h4><p class="hint">青は決闘のみ、黄と赤は自由対戦です。赤い名前の相手をタップするか、一覧の「攻撃」で追跡・通常攻撃します。スキルも相手に向きます。地面をタップすると攻撃を止めます。</p>`;
+  }
+
   const lifePanel = createLifePanel(ui, rerender, costHtml, canPay);
   ui.openInteract = (it) => {
     if (it.kind === 'fishing') {
@@ -1117,7 +1179,8 @@ export function createUI(api) {
   ui.openPanel = (kind, keepScroll) => {
     const st = pbody.scrollTop;
     const s = G.save;
-    if (kind === 'chara') show('キャラ所', charaHtml(true), kind, keepScroll);
+    if (kind === 'pvp') show('PvP ・ 対人戦', pvpHtml(), kind, keepScroll);
+    else if (kind === 'chara') show('キャラ所', charaHtml(true), kind, keepScroll);
     else if (kind === 'charaView') show('キャラ', charaHtml(false), kind, keepScroll);
     else if (kind === 'life') show('暮らし', lifePanel.html(), kind, keepScroll);
     else if (kind === 'craft') {
@@ -1185,7 +1248,7 @@ export function createUI(api) {
       <p class="hint">${o.keys === 'wasd' ? 'WASD・矢印で移動／スキル1・2・3／回復4' : 'クリック・矢印で移動／スキルQ・W・E／回復1'}</p>
       <h4>プレイヤー</h4>
       <div class="row"><div class="grow"><b>なまえ</b></div><input id="set-name" maxlength="12" value="${esc(s.name)}"></div>
-      ${tog('online', 'オンライン（P2P）', '同じマップにいる人と一緒に遊べます')}
+      ${tog('online', 'オンライン（P2P）', '同じマップで協力・対戦できます。黄と赤では他の人から攻撃されます。')}
       <div class="row"><div class="grow"><b>あそびかた</b><br><small>操作の一覧（? キー）</small></div><button class="btn ghost" data-help>ひらく</button></div>
       <div class="row danger-zone"><div class="grow"><small>セーブはこのブラウザに保存されています</small></div><button class="btn danger" data-reset>データを消す</button></div>`;
   }
@@ -1346,6 +1409,13 @@ export function createUI(api) {
     const d = b.dataset;
     const s = G.save;
     let err = null, snd = 'click';
+    if (d.pvp && openKind === 'pvp') {
+      if (d.pvp === 'attack') {
+        if (G.pvp.select(d.pid)) { ui.closePanel(); audio.sfx('target'); }
+      } else if (d.pvp === 'stop') G.player.target = null;
+      else G.pvp.request(d.pvp, d.pid);
+      return;
+    }
     if (d.life && openKind === 'life') {
       lifePanel.act(d.life);
       if (d.life.startsWith('tab:')) pbody.scrollTop = 0;

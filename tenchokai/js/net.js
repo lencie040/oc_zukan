@@ -2,9 +2,8 @@
 // しくみ：マップごとに「部屋ID」がある。最初に入った人がその部屋ID名で待ち受けて“ホスト”になり、
 // 後から来た人はホストにつなぐ。ホストが敵を動かし、みんなに配る。ホストが抜けたら残った誰かが引き継ぐ。
 
-import { MAPS } from './data.js';
-
-const ROOM_PREFIX = 'tenchokai-oczukan-v1-';
+// 対人戦のルールを共有できない旧版とは部屋を分ける。
+const ROOM_PREFIX = 'tenchokai-oczukan-v4-';
 
 function peerOptions() {
   const q = new URLSearchParams(location.search);
@@ -61,13 +60,7 @@ export class Net {
 
   setMode(m) { this.mode = m; this.h.modeChanged?.(m); }
 
-  // ボスの固有技や、橋の増設で変わった敵・採取地点の配置に対応していない旧版と部屋を分ける。
-  roomId() {
-    const map = MAPS[this.mapId];
-    const revised = map?.dungeon || map?.exits.some(ex => MAPS[ex.to].sight);
-    const shore = map?.exits.some(ex => MAPS[ex.to].water);
-    return ROOM_PREFIX + this.mapId + (shore ? '-v3' : revised ? '-v2' : '');
-  }
+  roomId() { return ROOM_PREFIX + this.mapId; }
 
   // 部屋IDを取りに行く（取れたらホスト）
   claim(token) {
@@ -104,12 +97,18 @@ export class Net {
       conn.on('data', (d) => {
         if (token !== this.token) return;
         const c = this.conns.get(conn.peer);
-        if (!c) return;
-        if (d.t === 'hello') c.pid = d.pid;
+        if (!c || c.conn !== conn || !d) return;
+        if (d.t === 'hello') {
+          if (c.pid) return;
+          if (typeof d.pid !== 'string' || !/^[a-z0-9]{1,12}$/.test(d.pid) || d.pid === this.h.localPid ||
+              [...this.conns.values()].some(other => other.pid === d.pid)) { conn.close(); return; }
+          c.pid = d.pid;
+        }
         this.h.onHostData(d, c.pid, conn);
       });
       const drop = () => {
         const c = this.conns.get(conn.peer);
+        if (c?.conn !== conn) return;
         this.conns.delete(conn.peer);
         if (c?.pid && token === this.token) { this.h.onLeave(c.pid); this.broadcast({ t: 'leave', pid: c.pid }); }
       };
@@ -137,7 +136,7 @@ export class Net {
         this.h.status('オンライン');
         this.h.onBecomeClient(conn);
       });
-      conn.on('data', (d) => { if (token === this.token) { this.lastHostMsg = Date.now(); this.h.onClientData(d); } });
+      conn.on('data', (d) => { if (token === this.token && this.hostConn === conn) { this.lastHostMsg = Date.now(); this.h.onClientData(d); } });
       const lost = () => {
         if (token !== this.token || this.hostConn !== conn) return;
         this.hostConn = null;

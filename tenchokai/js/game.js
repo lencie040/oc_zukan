@@ -265,7 +265,7 @@ export function moveSpeedOf(p) {
   if (p.buffs.slow && p.buffs.slow.t > 0) sp *= (1 - p.buffs.slow.mul);
   return sp;
 }
-const canAct = (p) => !p.dead && !(p.buffs.stun?.t > 0) && !p.channel && !p.leap;
+const canAct = (p) => !p.dead && !(p.buffs.stun?.t > 0) && !(p.buffs.blind?.t > 0) && !p.channel && !p.leap;
 const canMove = (p) => !p.dead && !(p.buffs.stun?.t > 0) && !(p.buffs.root?.t > 0) && !p.leap && !(p.channel && p.channel.kind !== 'gather');
 
 function tryMove(u, dx, dz, r = 0.45) {
@@ -348,7 +348,8 @@ export function updatePlayer(dt, input) {
       let goal = p.moveTo;
       let stopAt = 0.25;
       if (p.target) {
-        if (G.enemies.get(p.target.id) !== p.target) p.target = G.enemies.get(p.target.id) || null; // 敵リストが入れ替わったとき
+        if (p.target.pid) p.target = G.pvp.canAttack(p.target.pid) ? G.remotes.get(p.target.pid) : null;
+        else if (G.enemies.get(p.target.id) !== p.target) p.target = G.enemies.get(p.target.id) || null; // 敵リストが入れ替わったとき
         const e = p.target;
         if (!e || e.dead) p.target = null;
         else {
@@ -439,17 +440,18 @@ function aimDir(p, tx, tz) {
 function basicAttack(p, e) {
   const b = p.kit.basic;
   p.cds.basic = p.st.atkInterval;
+  if (e.pid) G.pvp.attack('basic');
   p.bb.face = e.x >= p.x ? 1 : -1;
   p.bb.lunge = 1;
   const a = aimDir(p, e.x, e.z);
   p.dirX = a.dx; p.dirZ = a.dz;
   p.lastCombat = G.t;
   if (b.kind === 'shot') {
-    spawnProjectile({ x: p.x, z: p.z, dx: a.dx, dz: a.dz, speed: b.speed || 22, range: b.range + 4, power: b.power, mine: true, homing: e, el: p.ch.elements, look: b.look, src: p });
+    spawnProjectile({ x: p.x, z: p.z, dx: a.dx, dz: a.dz, speed: b.speed || 22, range: b.range + 4, power: b.power, mine: !e.pid, homing: e, el: p.ch.elements, look: b.look, src: p });
     emitCast({ k: 'shot', x: p.x, z: p.z, dx: a.dx, dz: a.dz, sp: b.speed || 22, r: b.range + 4, look: b.look, el: p.ch.elements?.[0] });
     audio.sfx('shoot', p.ch.elements?.[0]);
   } else {
-    hitEnemy(e, b.power, {});
+    if (!e.pid) hitEnemy(e, b.power, {});
     meleeFx(p.x, p.z, a.dx, a.dz, b.range, p.ch.elements?.[0]);
     emitCast({ k: 'melee', x: p.x, z: p.z, dx: a.dx, dz: a.dz, r: b.range, el: p.ch.elements?.[0] });
     audio.sfx('swing');
@@ -491,7 +493,7 @@ export function castSlot(slot, free = false) {
   audio.sfx('cast', p.ch.elements?.[0]);
   // 照準：マウス位置。タッチ時はターゲットか正面
   let tx = G.aim.x, tz = G.aim.z;
-  if (G.touchMode) {
+  if (G.touchMode || p.target?.pid) {
     const t = p.target || nearestEnemy(p.x, p.z, 22);
     if (t) { tx = t.x; tz = t.z; } else { tx = p.x + p.dirX * 5; tz = p.z + p.dirZ * 5; }
   }
@@ -501,6 +503,7 @@ export function castSlot(slot, free = false) {
   p.bb.lunge = 1;
   p.moveTo = null;
   G.ui.skillName(sk.name, p.ch.elements?.[0], slot);
+  if (p.target?.pid) G.pvp.attack(slot, free);
   for (const act of sk.acts) runAct(p, act, a, tx, tz);
   // アクティブ使用時のパッシブ
   const ps = p.kit.passive;
@@ -706,10 +709,11 @@ export function damagePlayer(power, els, src) {
   G.ui.hpHit?.();
   if (p.channel?.kind === 'gather') { p.channel = null; G.ui.toast('採取を中断', 'warn'); }
   if (els?.includes('氷') && src !== 'self') p.buffs.slow = { t: 1.2, mul: 0.25 };
-  if (p.hp <= 0) playerDown();
+  if (p.hp <= 0) playerDown(src?.opponent);
+  return dmg;
 }
 
-function playerDown() {
+function playerDown(opponent) {
   const p = G.player;
   if (p.buffs.revive) {
     const frac = p.buffs.revive.p;
@@ -740,7 +744,8 @@ function playerDown() {
     }
     if (parts.length) lost = '赤ゾーンで倒れたので、バッグの素材を半分落とした… ' + parts.join(' ');
   }
-  G.ui.showDeath(lost);
+  if (opponent) writeSave();
+  G.ui.showDeath(opponent ? ('PvP　' + opponent + ' に敗北。' + lost) : lost);
   if (lost) G.ui.log(lost, '#ff6b81');
 }
 
@@ -795,7 +800,7 @@ function updateFields(dt) {
     f.t -= dt;
     for (const s of f.sparks) { s.h = (s.h + dt * 1.3) % 3; s.a += dt * 0.6; s.s.position.set(Math.cos(s.a) * s.r, s.h, Math.sin(s.a) * s.r); s.s.material.opacity = 1 - s.h / 3; }
     f.obj.children[1].rotation.z += dt;
-    if (p && !p.dead && Math.hypot(p.x - f.x, p.z - f.z) < f.r) {
+    if (p && !p.dead && (f.owner === G.pid || !G.pvp.hostile(f.owner)) && Math.hypot(p.x - f.x, p.z - f.z) < f.r) {
       p.buffs.speed = { t: 0.4, mul: f.buff.speed || 1 };
       // 復活予約：時間切れなし・1つまで（重ねられない）。1つのフィールドからは1回だけもらえる
       if (f.buff.revive && !p.buffs.revive && !f.granted) {
@@ -905,7 +910,7 @@ function updateProjectiles(dt) {
   for (let i = G.projectiles.length - 1; i >= 0; i--) {
     const pr = G.projectiles[i];
     if (pr.delay > 0) { pr.delay -= dt; if (pr.delay <= 0) pr.obj.visible = true; else continue; }
-    if (pr.homing && !pr.homing.dead && G.enemies.has(pr.homing.id)) {
+    if (pr.homing && !pr.homing.dead && (pr.homing.pid ? G.remotes.has(pr.homing.pid) : G.enemies.has(pr.homing.id))) {
       const dx = pr.homing.x - pr.x, dz = pr.homing.z - pr.z, d = Math.hypot(dx, dz) || 1;
       pr.dx = lerp(pr.dx, dx / d, Math.min(1, dt * 10)); pr.dz = lerp(pr.dz, dz / d, Math.min(1, dt * 10));
       const l = Math.hypot(pr.dx, pr.dz) || 1; pr.dx /= l; pr.dz /= l;
@@ -1564,16 +1569,24 @@ export function upsertRemote(s) {
     bb.pop = 1;
     if (G.world) poof(s.x, G.world.heightAt(s.x, s.z) + 0.4, s.z, '#ffffff', 6, 1.3);
     r = { pid: s.pid, c: s.c, ch, bb, x: s.x, z: s.z, tx: s.x, tz: s.z, name: s.n || '???', lv: s.lv, hp: s.hp, mhp: s.mhp, dead: false, seen: G.t };
+    r.h = bb.h; r.radius = 0.65; r.y = G.world.heightAt(s.x, s.z);
+    r.kit = kitOf(ch);
     G.remotes.set(s.pid, r);
     if (s.n) G.ui.log(`${s.n} さん（${ch.short}）がやってきた`, '#7cf0a8');
   }
-  r.tx = s.x; r.tz = s.z; r.hp = s.hp; r.mhp = s.mhp; r.lv = s.lv; r.name = s.n || r.name; r.dead = !!s.d; r.mv = s.m; r.f = s.f; r.seen = G.t;
+  const lv = Math.max(1, Math.min(MAX_LV, s.lv | 0)), stars = Math.max(0, Math.min(AWAKEN.length, s.stars | 0));
+  if (!r.st || lv !== r.lv || stars !== r.stars) r.st = calcStats(ch, { lv, stars });
+  r.lv = lv; r.stars = stars;
+  r.tx = s.x; r.tz = s.z; r.hp = s.hp; r.maxHp = r.mhp = s.mhp; r.name = s.n || r.name; r.dead = !!s.d; r.mv = s.m; r.f = s.f; r.seen = G.t;
+  r.def = { name: r.name, el: ch.elements };
 }
 export function removeRemote(pid, quiet) {
   const r = G.remotes.get(pid);
   if (!r) return;
   G.scene.remove(r.bb.root);
   G.remotes.delete(pid);
+  G.pvp?.room?.leave(pid);
+  if (G.player?.target?.pid === pid) G.player.target = null;
   if (!quiet) G.ui.log(`${r.name} さんが去った`, '#aaa');
 }
 export function clearRemotes() { for (const pid of [...G.remotes.keys()]) removeRemote(pid, true); }
@@ -1588,6 +1601,7 @@ function updateRemotes(dt) {
     if (r.f) r.bb.face = r.f;
     r.y = G.world.heightAt(r.x, r.z);
     r.bb.root.position.set(r.x, r.y, r.z);
+    r.bb.ring.material.color.set(G.pvp.canAttack(r.pid) ? '#ff4766' : '#5fd38a');
     r.bb.mat.opacity = r.dead ? 0.4 : 1;
     animateBillboard(r.bb, dt, moving, G.t + r.x, 1);
     if (G.net.authority && G.t - r.seen > 8) removeRemote(r.pid);
