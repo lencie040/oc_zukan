@@ -1,3 +1,4 @@
+import { musicFor } from './score.js';
 // 起動・カメラ・操作・マップ読み込み・オンライン同期
 import * as THREE from '../lib/three.module.min.js';
 import { initIcons } from './icons.js';
@@ -152,7 +153,6 @@ document.addEventListener('visibilitychange', () => {
 });
 
 // ---------------- マップ読み込み ----------------
-const musicFor = (def) => (def.dungeon ? 'cave' : def.zone === 'safe' ? 'town' : def.zone === 'red' ? 'danger' : 'field');
 
 async function loadMap(id, opts = {}) {
   if (G.loadingMap) return;
@@ -216,20 +216,19 @@ function updateCamera(dt) {
   const p = G.player;
   if (!p) return;
   camDist += (camDistT - camDist) * (1 - Math.exp(-dt * 10));
-  const k = 1 - Math.exp(-dt * 7);
-  // 歩いている方向を少しだけ先に見る
-  const ax = p.moving && !p.dead ? p.dirX * 1.8 : 0, az = p.moving && !p.dead ? p.dirZ * 1.4 : 0;
-  camFollow.x += (p.x + ax - camFollow.x) * k;
-  camFollow.z += (p.z + az - camFollow.z) * k;
-  camFollow.y += (p.y - camFollow.y) * k;
+  // 先読みや追従遅延を入れず、同じフレームのキャラ座標に固定。
+  camFollow.set(p.x, p.y, p.z);
   shake *= Math.exp(-dt * 6);
   if (shake < 0.002) shake = 0;
   const t = performance.now() / 1000;
   const sx = (Math.sin(t * 61) + Math.sin(t * 23.7) * 0.6) * shake * 0.32;
   const sy = (Math.sin(t * 47) + Math.sin(t * 31.3) * 0.6) * shake * 0.32;
   const d = p.dead ? camDist * 0.8 : camDist;
-  camera.position.set(camFollow.x + sx, camFollow.y + Math.sin(PITCH) * d + sy, camFollow.z + Math.cos(PITCH) * d);
-  camera.lookAt(camFollow.x + sx, camFollow.y + 1, camFollow.z);
+  // スプライトの原点は足元。カメラの上方向に体の中心までずらす。
+  const center = p.bb.h * (0.5 - p.bb.sprite.center.y);
+  const sin = Math.sin(PITCH), cos = Math.cos(PITCH);
+  camera.position.set(p.x + sx, p.y + sin * d + cos * center + sy, p.z + cos * d - sin * center);
+  camera.rotation.set(-PITCH, 0, 0);
 }
 
 // ---------------- 地面の目印（クリック地点・ターゲット・ホバー） ----------------
@@ -543,7 +542,7 @@ async function boot() {
   try { await Promise.race([document.fonts?.load('800 62px "M PLUS Rounded 1c"'), wait(2500)]); } catch { /* */ }
   await Promise.all([
     loadCharTextures((k) => ui.loadingProgress(k)),
-    initIcons(['spark', 'chara', 'craft', 'shop', 'bank', 'gate', 'dungeon', 'crown', 'warning',
+    initIcons(['fishing', 'spark', 'chara', 'craft', 'shop', 'bank', 'gate', 'dungeon', 'crown', 'warning',
       ...Object.values(ITEMS).map(it => it.icon), ...Object.values(KIT_ITEMS).map(it => it.icon)]),
   ]);
   if (params.has('autostart')) {

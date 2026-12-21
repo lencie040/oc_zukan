@@ -1,5 +1,6 @@
 // 箱庭マップ（空に浮かぶ島）を作る。端の「橋」だけ外に出られて、渡りきると隣のマップへ。
 import * as THREE from '../lib/three.module.min.js';
+import { pier, onPier, buildShore } from './shore.js';
 import { buildSight, cropGeometry } from './landmarks.js';
 import { MAPS, THEMES, NODES, ENEMIES } from './data.js';
 import {
@@ -390,7 +391,7 @@ export function buildWorld(mapId, quality = 1, opts = {}) {
   const th = meadow ? { ...THEMES.kurone, flowers: ['#ffca32', '#fff07a', '#fff7b2'], ground: ['#85dba8', '#d7f4a9'] } : THEMES[def.theme];
   const isRay = def.country === 'レー国';
   // 木・岩を避けて配置する島では画質によって当たり判定や採取位置が変わらないようにする。
-  const avoidObstacles = isRay || meadow || !!def.sight;
+  const avoidObstacles = isRay || meadow || !!def.sight || !!def.water;
   const density = avoidObstacles ? 1 : (0.5 + quality * 0.5);
   const rng = mulberry32(def.seed);
   const noise = makeNoise(def.seed);
@@ -421,6 +422,7 @@ export function buildWorld(mapId, quality = 1, opts = {}) {
   const segs = [];
   for (const ex of exits) segs.push([plaza.x, plaza.z, ex.dx * (ex.er + 2), ex.dz * (ex.er + 2)]);
   for (const p of def.portals || []) segs.push([plaza.x, plaza.z, p.x, p.z]);
+  if (def.water) segs.push([0, 0, pier.x, pier.z]);
   if (def.gate) segs.push([plaza.x, plaza.z, def.gate.x, def.gate.z]);
   for (const n of def.npcs || []) segs.push([plaza.x, plaza.z, n.x, n.z]);
   if (def.boss) segs.push([plaza.x, plaza.z, def.boss.x, def.boss.z]);
@@ -458,11 +460,13 @@ export function buildWorld(mapId, quality = 1, opts = {}) {
     return null;
   }
   function walkable(x, z) {
+    if (def.water && z < -3) return onPier(x,z);
     const d = Math.hypot(x, z);
     if (d < edgeR(Math.atan2(z, x)) - 2.2) return true;
     return !!onBridge(x, z);
   }
   function heightAt(x, z) {
+    if (def.water && onPier(x,z)) return .43;
     const d = Math.hypot(x, z);
     const er = edgeR(Math.atan2(z, x));
     const b = onBridge(x, z);
@@ -617,6 +621,7 @@ export function buildWorld(mapId, quality = 1, opts = {}) {
   keepOut.push({ x: 0, z: 0, r: def.town ? 18 : 15 });
   function freeSpot(x, z, pad = 3.5, pathPad = 3.2) {
     const d = Math.hypot(x, z);
+    if (def.water && z < .5 && !(def.water === 'river' && z < -28)) return false;
     if (d > edgeR(Math.atan2(z, x)) - pad) return false;
     if (pathDist(x, z) < pathPad) return false;
     for (const k of keepOut) if ((x - k.x) ** 2 + (z - k.z) ** 2 < k.r * k.r) return false;
@@ -753,6 +758,7 @@ export function buildWorld(mapId, quality = 1, opts = {}) {
       const fr = mulberry32(def.seed + 98);
       for (let i = 0; i < R * R * (def.theme === 'dusk' ? 0.4 : 0.14) * quality; i++) {
         const x = (fr() * 2 - 1) * R, z = (fr() * 2 - 1) * R;
+        if (def.water && z < -2) continue;
         if (Math.hypot(x, z) > R - 6 || (def.town && Math.hypot(x, z) < 16)) continue;
         const d = pathDist(x, z);
         if (d < 3 || (d > 7 && fr() > (def.theme === 'dusk' ? 0.68 : 0.25))) continue;
@@ -784,12 +790,13 @@ export function buildWorld(mapId, quality = 1, opts = {}) {
 
   // ---- 草のふさ（風でそよぐ） ----
   if ((!th.dark && def.theme !== 'glacier') || def.theme === 'dusk' || def.theme === 'lantern') {
-    if (quality > .5) groundLeaves(group, def, th, heightAt, edgeR, pathDist, noise);
+    if (!def.water && quality > .5) groundLeaves(group, def, th, heightAt, edgeR, pathDist, noise);
     const gr = mulberry32(def.seed + 31);
     const nG = Math.round(R * R * 0.42 * quality * (def.town ? 0.35 : 1));
     const list = [];
     for (let tries = 0; list.length < nG && tries < nG * 6; tries++) {
       const a = gr() * 6.28, r = Math.sqrt(gr()) * R, x = Math.cos(a) * r, z = Math.sin(a) * r;
+      if (def.water && z < -2) continue;
       if (r > edgeR(a) - 2.6 || (def.town && r < 15) || pathDist(x, z) < 2.4) continue;
       if (noise(x / 11 - 40, z / 11 + 7) < 0.38) continue; // まとまって生える
       list.push([x, z, 0.42 + gr() * 0.75, gr() * 6.28]);
@@ -906,6 +913,11 @@ export function buildWorld(mapId, quality = 1, opts = {}) {
     return { kind: n.kind, x: n.x, z: n.z + 1.8, r: 4.5, label: NPC_LABEL[n.kind][0] };
   });
 
+  if (def.water) {
+    buildShore(group, topGeo, def.water, anims, merge, toon, opts.reduceMotion);
+    npcs.push(pier);
+  }
+
   // ---- 星門 ----
   let gate = null;
   if (def.gate) {
@@ -975,6 +987,7 @@ export function buildWorld(mapId, quality = 1, opts = {}) {
         for (let t = 0; t < 60; t++) {
           const a = nr() * 6.28, r = (0.15 + Math.sqrt(nr()) * 0.85) * R;
           x = Math.cos(a) * r; z = Math.sin(a) * r;
+          if (def.water && !walkable(x,z)) continue;
           if (!freeSpot(x, z, 5, 2.5)) continue;
           if (avoidObstacles && obstacles.some(o => Math.hypot(o.x - x, o.z - z) < o.r + 1.6)) continue;
           break;
@@ -1006,6 +1019,7 @@ export function buildWorld(mapId, quality = 1, opts = {}) {
           x = Math.cos(a) * r; z = Math.sin(a) * r;
           let ok = walkable(x, z) && Math.hypot(x, z) > 14;
           if (grp.south !== undefined && grp.south !== (z > 0)) continue;
+          if (def.water && (z < 6 || Math.hypot(x,z) < 26 || pathDist(x,z)<7)) continue;
           if (def.sight && (Math.hypot(x,z) < 24 || pathDist(x,z) < 5)) continue;
           if (meadow && spawnList.some(o => Math.hypot(o.x - x, o.z - z) < 10)) continue;
           for (const ex of exits) if ((x - ex.inner.x) ** 2 + (z - ex.inner.z) ** 2 < 22 * 22) ok = false;

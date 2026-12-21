@@ -1,3 +1,4 @@
+import { rankText } from './ranks.js';
 import { renderAtlas, sights } from './atlas.js';
 import { nextWaypoint } from './travel.js';
 import { createLifePanel } from './life-ui.js';
@@ -30,6 +31,7 @@ const NPC_INFO = {
   craft: { name: '工房', verb: '工房をひらく' },
   shop: { name: 'ショップ', verb: 'ショップをひらく' },
   bank: { name: '倉庫', verb: '倉庫をひらく' },
+  fishing: { name: '釣り桟橋', verb: '釣りをする' },
   gate: { name: '星門', verb: '星門をひらく' },
 };
 // ---------------------------------------------------------------------
@@ -282,10 +284,11 @@ export function createUI(api) {
       if (w.id === 'bb_meadow') ui.log('南はバボ村、北は翠晶の谷（Lv6〜10）。回復薬には星草×3と雲わた×1が必要です。', '#ffe3ac');
       if (d.theme === 'moon') ui.log('東の橋は宵星の花畑へ。北の星門では他国の町に移動できます。', '#ffe3ac');
       if (d.theme === 'lantern') ui.log('北西の灯籠の先に真宵の舞踏宮があります。東の橋の先は赤ゾーンです。', '#ffe3ac');
+      if (d.water) ui.log('中央の道から北の桟橋へ。看板をタップするか、近くでFキーを押すと釣りを始められます。', '#91f6ff', 'fishing');
       if (d.sight) {
         const material = ITEMS[NODES[d.specialty].item];
         const hint = G.save.sights?.[w.id] ? '旅の印は取得済みです。' : '中央の星の石畳で旅の印を集めよう。';
-        ui.log(`${hint} 特産品は${material.name}です。`, '#ffe3ac', material.icon);
+        ui.log(`${hint} 特産品は${material.label}です。`, '#ffe3ac', material.icon);
       }
       const paths = w.exits.filter(ex => MAPS[ex.to].sight).map(ex => {
         const dest = MAPS[ex.to], dir = { n:'北', e:'東', s:'南', w:'西' }[ex.dir];
@@ -298,7 +301,8 @@ export function createUI(api) {
     if (d.zone !== 'safe') ui.tut('warp');
     if (!quiet) {
       if (goal === w.id) ui.toast(w.def.name + 'に到着！', 'good');
-      if (goal && goal !== w.id) startJourney(goal);
+      if (goal === w.id && w.def.water) setRoute(places(w).find(spot => spot.icon === 'fishing'));
+      else if (goal && goal !== w.id) startJourney(goal);
       else setRoute(null);
     }
     buildMinimapBase(w);
@@ -878,7 +882,7 @@ export function createUI(api) {
       if (s) {
         if (h.kind === 'node') {
           const lvOk = p.cs.lv >= o.def.lv;
-          pill(ITEMS[o.def.item]?.icon, o.def.name, s[0], s[1], lvOk ? '#7cf0a8' : '#ff8fa3',
+          pill(ITEMS[o.def.item]?.icon, o.def.name + ' ・ ' + rankText(G.world.def.zone), s[0], s[1], lvOk ? '#7cf0a8' : '#ff8fa3',
             !lvOk ? `Lv${o.def.lv} から採取できます` : o.charges > 0 ? `あと${o.charges}回 ・ ${coarse ? 'タップ' : 'クリック'}で採取` : '採りつくした（しばらくすると戻る）');
         } else {
           const info = NPC_INFO[o.kind] || NPC_INFO.gate;
@@ -980,6 +984,10 @@ export function createUI(api) {
     g.fillStyle = ig; g.fill();
     // 広場と道路はフィールドと同一の座標から一度だけ描く。
     g.save(); g.clip(); g.lineCap = 'round';
+    if (w.def.water) {
+      g.fillStyle = '#399cdb';
+      g.fillRect(-MM/2, -3*sc, MM, -(w.def.water === 'river' ? 21*sc : MM));
+    }
     for (const [ax,az,bx,bz] of w.paths) {
       g.beginPath(); g.moveTo(ax*sc,az*sc); g.lineTo(bx*sc,bz*sc);
       g.strokeStyle = '#42356144'; g.lineWidth = Math.max(4,5*sc); g.stroke();
@@ -1092,13 +1100,18 @@ export function createUI(api) {
   const inTown = () => G.world?.def.zone === 'safe';
   const costHtml = (cost) => Object.entries(cost).map(([k, v]) => {
     const have = countItem(k, inTown());
-    return `<span class="cost ${have >= v ? 'ok' : 'ng'}" title="${esc(ITEMS[k].name)}">${icon(ITEMS[k].icon)}${esc(ITEMS[k].name)} <b>${have}/${v}</b></span>`;
+    return `<span class="cost ${have >= v ? 'ok' : 'ng'}" title="${esc(ITEMS[k].name)}">${icon(ITEMS[k].icon)}${ITEMS[k].base ? esc(ITEMS[k].label) + '（' + ITEMS[k].rank + '以上）' : esc(ITEMS[k].name)} <b>${have}/${v}</b></span>`;
   }).join(' ');
   const canPay = (cost) => Object.entries(cost).every(([k, v]) => countItem(k, inTown()) >= v);
   const rerender = () => { if (openKind) ui.openPanel(openKind, true); };
 
   const lifePanel = createLifePanel(ui, rerender, costHtml, canPay);
-  ui.openInteract = (it) => ui.openPanel(it.kind);
+  ui.openInteract = (it) => {
+    if (it.kind === 'fishing') {
+      lifePanel.openFishing();
+      ui.openPanel('life');
+    } else ui.openPanel(it.kind);
+  };
   ui.togglePanel = (kind) => { if (openKind === kind && ui.isPanelOpen()) ui.closePanel(); else ui.openPanel(kind); };
 
   ui.openPanel = (kind, keepScroll) => {
@@ -1108,7 +1121,7 @@ export function createUI(api) {
     else if (kind === 'charaView') show('キャラ', charaHtml(false), kind, keepScroll);
     else if (kind === 'life') show('暮らし', lifePanel.html(), kind, keepScroll);
     else if (kind === 'craft') {
-      show('工房', `<p class="hint">町では倉庫の素材も使えます。</p>` + RECIPES.map((r, i) => `
+      show('工房', `<p class="hint">表示ランク以上の素材が使えます。バッグと倉庫の低ランクから消費します。</p>` + RECIPES.map((r, i) => `
         <div class="row"><div class="big">${icon(ITEMS[r.out].icon)}</div><div class="grow"><b>${esc(ITEMS[r.out].name)} ×${r.n}</b><br>${costHtml(r.cost)}</div>
         <button class="btn" data-craft="${i}" ${canPay(r.cost) ? '' : 'disabled'}>つくる</button></div>`).join(''), kind, keepScroll);
     } else if (kind === 'shop') {
@@ -1258,6 +1271,16 @@ export function createUI(api) {
       '<div>'+routes.join('')+'</div></div>';
   }
   const cancelRoute = $('#route');
+  ui.visitWater = id => {
+    if (id === G.world.id) {
+      setRoute(places(G.world).find(spot => spot.icon === 'fishing'));
+      ui.closePanel(true);
+    } else {
+      ui.openPanel('map');
+      selected = id;
+      rerender();
+    }
+  };
   function startJourney(id) {
     const next = nextWaypoint(G.world, id);
     setRoute(next, next ? id : null);

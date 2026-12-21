@@ -33,6 +33,9 @@ function scene(m) {
   const th = THEMES[m.theme];
   const trees = [pine(38,61,.63,th.treeColors[0]),pine(124,64,.77,th.treeColors[1])].join('');
   const bolt = path('M83 12L60 42H78L69 64L104 32H87L99 12Z','#ffdf49')+path('M83 12L60 42H78L70 38Z','#fffbd1');
+  if (m.water) return trees + oval(80,59,55,14,'#38b5e4') +
+    path('M67 69L80 47H100L89 70Z','#ffc175')+path('M83 46Q74 12 51 25L48 22Q78 6 86 46Z','#70457c')+
+    '<path d="M49 23V54" stroke="white" stroke-width="2"/>'+oval(49,53,6,5,'#ff5259')+spark(107,37,.85);
   if (m.town === 'castle') return trees+castle('#ef647d');
   if (m.town === 'village') return trees+house(58,63,.75,'#f79044')+house(92,68,1.22,'#dc6251');
   if (m.theme === 'moon') return group(109,26,1,crescent)+castle('#5654ad');

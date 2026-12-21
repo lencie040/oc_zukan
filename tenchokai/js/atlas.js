@@ -1,5 +1,7 @@
 // 地形の配置と見た目。経路・レベル・採取物はゲーム側の定義を参照する。
 import { MAPS, TOWNS, ITEMS, NODES, ENEMIES } from './data.js';
+import { rankText } from './ranks.js';
+import { waters } from './fishing.js';
 import { icon } from './icons.js';
 import { connections, journey } from './travel.js';
 import { heavens, islandArt } from './atlas-art.js';
@@ -9,8 +11,9 @@ export const sights = Object.keys(MAPS).filter(id => MAPS[id].sight);
 const zones = { safe:'町', blue:'青ゾーン', yellow:'黄ゾーン', red:'赤ゾーン' };
 const overview = { fl_town:[24,28], ray_capital:[74,27], bb_village:[50,73] };
 export const layout = {
-  fl_town:[16,78], fl_meadow:[49,78], fl_mill:[82,78], fl_forest:[49,44],
-  fl_glacier:[82,44], fl_bells:[82,13], fl_dungeon:[21,17],
+  fl_river:[16,45], ray_bay:[16,45], bb_coast:[85,35],
+  fl_town:[26,78], fl_meadow:[55,78], fl_mill:[84,78], fl_forest:[55,44],
+  fl_glacier:[84,44], fl_bells:[84,13], fl_dungeon:[21,17],
   ray_capital:[16,78], ray_garden:[49,78], ray_lotus:[82,78], ray_woods:[49,44],
   ray_spires:[82,44], ray_sky:[82,13], ray_hall:[21,17],
   bb_village:[22,82], bb_meadow:[22,58], bb_farm:[55,58], bb_valley:[22,34],
@@ -63,12 +66,12 @@ function chart(selected, here, route, stamps) {
 
 function directory(stamps, resource) {
   const options = Object.entries(NODES).map(([key,n]) =>
-    `<option value="${key}" ${key === resource ? 'selected' : ''}>${ITEMS[n.item].name}　Lv${n.lv}〜</option>`).join('');
+    `<option value="${key}" ${key === resource ? 'selected' : ''}>${ITEMS[n.item].label}　Lv${n.lv}〜</option>`).join('');
   const ids = resource ? Object.keys(MAPS).filter(id => MAPS[id].nodes.some(n => n.type === resource)) : sights;
   return `<div class="atlas-kicker">ハニョ銀河　/　ハニョ星系</div>
     <h3>空の島々</h3><p>国を選ぶと、島と橋のつながりが見られます。</p>
     <select aria-label="採取できる島を探す" id="atlas-find"><option value="">採取できる素材で探す</option>${options}</select>
-    <h4>${resource ? icon(ITEMS[NODES[resource].item].icon)+ITEMS[NODES[resource].item].name+'の採取地' :
+    <h4>${resource ? icon(ITEMS[NODES[resource].item].icon)+ITEMS[NODES[resource].item].label+'の採取地' :
       '旅の印　'+sights.filter(id => stamps[id]).length+'/'+sights.length}</h4>
     ${!resource ? '<p>名所の星の石畳を踏むと印が残ります。</p>' : ''}
     <div class="island-index">${ids.map(id => {
@@ -93,11 +96,13 @@ function details({selected, here, goal, stamps, directions}, route) {
   const m = MAPS[selected], local = selected === here;
   const items = m.nodes.map(({type}) => {
     const n = NODES[type], item = ITEMS[n.item];
-    return `<span>${icon(item.icon)}${item.name} <small>Lv${n.lv}</small></span>`;
+    return `<span>${icon(item.icon)}${item.label} <small>Lv${n.lv}</small></span>`;
   }).join('');
   return `<div class="atlas-kicker">${m.planet}　/　${m.country}${local ? '　・　現在地' : ''}</div>
     <h3>${m.name}</h3>
     <div class="atlas-level">${zone(m)}${m.town ? '' : zones[m.zone]+'　'}${level(m)}${m.dungeon ? '　ダンジョン' : ''}</div>
+    ${m.water ? `<p class="sight-note">${icon('fishing')} 釣り桟橋 ・ 魚${waters[selected].length}種</p>` : ''}
+    ${!m.town ? `<p>資源${m.water ? '・魚' : ''}　${rankText(m.zone)}</p>` : ''}
     ${m.sight ? `<p class="sight-note">${icon('spark')} ${m.sight} ・ ${stamps[selected] ? '印を取得済み' : '旅の印は未取得'}</p>` : ''}
     ${local ? directions() : itinerary(route,selected,goal)}
     ${local && m.town ? '<h4>星門の行き先</h4><div class="island-index">'+countries.filter(id => id !== here).map(id =>

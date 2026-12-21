@@ -70,7 +70,7 @@ test('全島の位置と橋の方角が一致し、地図に名前と採取物�
     assert.match(html, new RegExp('data-island="' + id + '"'));
     assert.ok(html.includes(m.name));
     assert.ok(!html.includes('undefined'), id);
-    for (const n of m.nodes) assert.ok(html.includes(ITEMS[NODES[n.type].item].name));
+    for (const n of m.nodes) assert.ok(html.includes(ITEMS[NODES[n.type].item].label));
   }
 });
 

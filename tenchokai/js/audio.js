@@ -1,3 +1,4 @@
+import { songs, scoreStep } from './score.js';
 // 効果音とBGM。音声ファイルは使わず、WebAudio でその場で合成する
 // （最初にクリックかキーを押したときに音が出せるようになる＝ブラウザのきまり）
 
@@ -24,6 +25,8 @@ function ensure() {
   const verb = ac.createConvolver(); verb.buffer = ir;
   const wet = ac.createGain(); wet.gain.value = 0.28;
   verbIn = ac.createGain(); verbIn.connect(verb).connect(wet).connect(master);
+  const room = ac.createGain(); room.gain.value = .26;
+  bgmBus.connect(room).connect(verbIn);
   noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
   const nd = noiseBuf.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
   return ac;
@@ -122,70 +125,55 @@ const SFX = {
 const GAP = { hit: 0.05, crit: 0.08, shoot: 0.06, swing: 0.08, tap: 0.04, gather: 0.1, coin: 0.12, pickup: 0.06, kill: 0.08, ready: 0.15, hurt: 0.08, boom: 0.1, heart: 0.5 };
 
 // ---------------------------------------------------------------------
-//  BGM：その場で作るやさしい音楽（オルゴールのアルペジオ＋パッド＋ベース）
+//  BGM：譜面の演奏。長めの音は減衰の前に音量を保ち、ベルには倍音を重ねる。
 // ---------------------------------------------------------------------
-const MAJ = [0, 2, 4, 5, 7, 9, 11], MIN = [0, 2, 3, 5, 7, 8, 10], PENT = [0, 2, 4, 7, 9];
-const SONGS = {
-  town:   { bpm: 84,  root: 60, scale: MAJ, prog: [[0, 4, 7], [9, 12, 16], [5, 9, 12], [7, 11, 14]], lead: 0.6, pat: [0, 1, 2, 1, 3, 1, 2, 1] },
-  field:  { bpm: 104, root: 62, scale: MAJ, prog: [[0, 4, 7], [5, 9, 12], [9, 12, 16], [7, 11, 14]], lead: 0.75, pat: [0, 2, 1, 2, 3, 2, 1, 2] },
-  danger: { bpm: 96,  root: 57, scale: MIN, prog: [[0, 3, 7], [8, 12, 15], [3, 7, 10], [10, 14, 17]], lead: 0.55, pat: [0, 1, 2, 3, 2, 1, 2, 1] },
-  cave:   { bpm: 70,  root: 55, scale: MIN, prog: [[0, 3, 7], [5, 8, 12], [8, 12, 15], [7, 10, 14]], lead: 0.4, pat: [0, -1, 2, -1, 1, -1, 3, -1] },
-  boss:   { bpm: 138, root: 57, scale: MIN, prog: [[0, 3, 7], [0, 3, 7], [8, 12, 15], [10, 14, 17]], lead: 0.8, pat: [0, 1, 2, 3, 2, 3, 1, 2], drive: true },
+let song = null, songName = '', step = 0, nextT = 0, timer = null;
+const timbres = {
+  pad:   ['sawtooth', 740, .22, .48],
+  pluck: ['triangle', 2100,.006,.02],
+  bass:  ['triangle', 500,.013,.32],
+  bell:  ['sine',0,.006,.06],
+  flute: ['sine',0,.055,.65],
+  reed:  ['triangle',1950,.029,.55],
+  bow:   ['sawtooth',1450,.045,.52],
 };
-let song = null, songName = '', step = 0, nextT = 0, timer = null, melodyNote = 0;
-
 function schedule() {
   if (!ac || !song) return;
-  const look = hidden ? 1.2 : 0.25;
-  const spb = 60 / song.bpm / 2; // 8分音符
-  while (nextT < ac.currentTime + look) {
-    const bar = Math.floor(step / 8), beat = step % 8;
-    const chord = song.prog[bar % song.prog.length];
-    const root = song.root;
-    const t = nextT;
-    // ベース
-    if (beat === 0 || beat === 4 || (song.drive && beat % 2 === 0)) {
-      voice({ m: root - 24 + chord[0], t, dur: song.drive ? spb * 1.6 : spb * 3.6, g: song.drive ? 0.11 : 0.09, type: 'triangle', lp: 600 });
-    }
-    // パッド（小節の頭で和音をのばす）
-    if (beat === 0) for (const n of chord) voice({ m: root + n - 12, t, dur: spb * 8.2, g: 0.022, type: 'sawtooth', lp: 1100, a: 0.4, verb: 0.4 });
-    // アルペジオ
-    const pi = song.pat[beat];
-    if (pi >= 0) {
-      const n = pi < 3 ? chord[pi] + 12 : chord[0] + 24;
-      voice({ m: root + n, t, dur: spb * 2.2, g: 0.045 * (beat % 2 ? 0.75 : 1), type: 'triangle', verb: 0.45 });
-    }
-    // ときどきメロディ（音階を少しずつ歩く）
-    if ((beat === 0 || beat === 3 || beat === 6) && Math.random() < song.lead && bar % 4 !== 3) {
-      melodyNote = Math.max(-3, Math.min(9, melodyNote + [-2, -1, -1, 1, 1, 2, 0][Math.floor(Math.random() * 7)]));
-      const sc = song.scale; const o = Math.floor(melodyNote / sc.length), i = ((melodyNote % sc.length) + sc.length) % sc.length;
-      const m = root + 24 + sc[i] + 12 * o;
-      voice({ m, t, dur: spb * 3, g: 0.05, type: 'sine', verb: 0.6 });
-      voice({ m: m + 12, t, dur: spb * 1.2, g: 0.014, type: 'sine' });
-    }
-    // ボスはリズムも
-    if (song.drive) {
-      if (beat % 4 === 0) drum(t, 0.16);
-      if (beat % 4 === 2) hat(t, 0.05);
-      if (beat === 3 || beat === 7) hat(t, 0.025);
+  const spb = 30 / song.bpm;
+  // バックグラウンド復帰時に過去の音を一斉に発音しない。
+  if (nextT < ac.currentTime - .15) nextT = ac.currentTime + .02;
+  while (nextT < ac.currentTime + (hidden ? 1.2 : .25)) {
+    const swing = ['lilt','skip','sway'].includes(song.groove) && step%2 ? .13*spb : 0;
+    const t = nextT + swing;
+    for (const {part,midi,length,gain} of scoreStep(song,step)) {
+      if (part === 'drum') drum(t,gain);
+      else if (part === 'hat') hat(t,gain);
+      else {
+        voice(t,midi,spb*length,gain,timbres[part]);
+        if (part === 'bell') voice(t,midi+12,spb*.94,gain*.26,timbres.bell);
+      }
     }
     step++;
     nextT += spb;
   }
 }
-function voice(o) {
-  const t = o.t;
-  const osc = ac.createOscillator(); osc.type = o.type; osc.frequency.value = mtof(o.m);
-  const g = ac.createGain();
-  const a = o.a || 0.01;
-  g.gain.setValueAtTime(0.0001, t);
-  g.gain.linearRampToValueAtTime(o.g, t + a);
-  g.gain.exponentialRampToValueAtTime(0.0001, t + a + o.dur);
-  let n = osc.connect(g);
-  if (o.lp) { const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = o.lp; n = n.connect(f); }
-  n.connect(bgmBus);
-  if (o.verb) { const s = ac.createGain(); s.gain.value = o.verb; n.connect(s).connect(verbIn); }
-  osc.start(t); osc.stop(t + a + o.dur + 0.05);
+function voice(t, midi, duration, gain, [wave, cutoff, attack, sustain]) {
+  const osc = ac.createOscillator();
+  osc.type = wave;
+  osc.frequency.value = mtof(midi);
+  const amp = ac.createGain();
+  amp.gain.setValueAtTime(.0001,t);
+  amp.gain.linearRampToValueAtTime(gain,t+attack);
+  amp.gain.linearRampToValueAtTime(gain*.72,t+attack+duration*sustain);
+  amp.gain.exponentialRampToValueAtTime(.0001,t+attack+duration);
+  let node = osc.connect(amp);
+  if (cutoff) {
+    const filter = ac.createBiquadFilter();
+    filter.type='lowpass'; filter.frequency.value=cutoff;
+    node = node.connect(filter);
+  }
+  node.connect(bgmBus);
+  osc.start(t); osc.stop(t+attack+duration+.04);
 }
 function drum(t, g0) {
   const osc = ac.createOscillator(); osc.frequency.setValueAtTime(130, t); osc.frequency.exponentialRampToValueAtTime(42, t + 0.18);
@@ -227,7 +215,7 @@ export const audio = {
     bgmBus.gain.linearRampToValueAtTime(0.0001, t + 0.7);
     setTimeout(() => {
       if (songName !== name) return;
-      song = SONGS[name] || null; step = 0; melodyNote = 0; nextT = ac.currentTime + 0.05;
+      song = songs[name] || null; step = 0; nextT = ac.currentTime + 0.05;
       const t2 = ac.currentTime;
       bgmBus.gain.cancelScheduledValues(t2);
       bgmBus.gain.setValueAtTime(0.0001, t2);
@@ -239,7 +227,14 @@ export const audio = {
     if (!ac) return;
     sfxBus.gain.value = vol.sfx;
     master.gain.setTargetAtTime(vol.mute ? 0 : 1, ac.currentTime, 0.05);
-    if (song) bgmBus.gain.setTargetAtTime(bgmTarget(), ac.currentTime, 0.2);
+    if (song) {
+      // 曲のフェードイン中でも、設定した音量を優先する。
+      const t = ac.currentTime, gain = bgmBus.gain;
+      const current = gain.value;
+      gain.cancelScheduledValues(t);
+      gain.setValueAtTime(current, t);
+      gain.linearRampToValueAtTime(bgmTarget(), t + .12);
+    }
   },
   setHidden(h) { hidden = h; },
   get ready() { return !!ac && ac.state === 'running'; },

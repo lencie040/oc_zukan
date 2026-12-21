@@ -675,3 +675,11 @@ body.rm *, body.rm *::before, body.rm *::after { animation-duration: .001s !impo
   .cloud-sea svg { min-height:150px; }
 }
 .life-notice { position: sticky; bottom: 0; margin: 12px auto 0; padding: 9px; text-align: center; font-weight: 800; color: #fff; background: #28786e; border-radius: 16px; pointer-events: none; }
+/* 釣り糸とリール */
+.cloud-sea.bay { background:linear-gradient(#302861,#dda0c5 53%,#84cede); }
+.cloud-sea.sea { background:linear-gradient(#314565,#6bc1da 53%,#84cede); }
+.tackle { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:5px; margin:8px 0; padding:9px 12px; border-radius:13px; background:#352d63; color:white; font-size:12px; font-weight:800; }
+.tackle div { width:100%; border-radius:9px; overflow:hidden; background:#171537; }
+.tackle i { display:block; height:7px; }
+#wind { touch-action:none; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; }
+#wind[aria-pressed=true] { background:#5749a9; box-shadow:0 2px #423279; }

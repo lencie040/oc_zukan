@@ -13,6 +13,7 @@ import {
   bindFx, addEffect, updateEffects, disposeObj, hdr, magicCircle, lightPillar, shockwave, flashDisc, sparkleBurst,
   poof, dust, slash, telegraphMaterial, impact,
 } from './fx.js';
+import { rollRank, materialId, payment, usableCount } from './ranks.js';
 import { mealOf } from './life.js';
 import { specialAttack, turnHand } from './bosses.js';
 import { audio } from './audio.js';
@@ -1427,7 +1428,13 @@ export function onEnemyKilled(ev) {
   G.save.silver += silver;
   const got = [], gotIcons = [];
   for (const [item, ch] of Object.entries(def.drops || {})) {
-    if (Math.random() < ch) { const n = def.boss ? 1 + Math.floor(Math.random() * 2) : 1; addItem(item, n); got.push(`${ITEMS[item].name}×${n}`); gotIcons.push(ITEMS[item].icon); }
+    if (Math.random() < ch) {
+      const n = def.boss ? 1 + Math.floor(Math.random() * 2) : 1;
+      const id = ITEMS[item].base ? materialId(item, rollRank(G.world.def.zone)) : item;
+      addItem(id, n);
+      got.push(`${ITEMS[id].name}×${n}`);
+      gotIcons.push(ITEMS[id].icon);
+    }
   }
   if (Math.random() < 0.06 && !def.boss) { addItem('potion', 1); got.push('回復薬'); gotIcons.push('potion'); }
   if (hasEl(p.ch.elements, '闇')) healPlayer(Math.round(p.st.maxHp * 0.05), true);
@@ -1490,16 +1497,13 @@ export function addItem(id, n = 1, where = 'bag') {
   if (b[id] <= 0) delete b[id];
 }
 export function countItem(id, inTown) {
-  return (G.save.bag[id] || 0) + (inTown ? (G.save.bank[id] || 0) : 0);
+  return usableCount(ITEMS, G.save, id, inTown);
 }
-// 素材を使う（町ならバッグ→倉庫の順で消費）
 export function spendItems(cost, inTown) {
-  for (const [k, v] of Object.entries(cost)) if (countItem(k, inTown) < v) return false;
-  for (const [k, v] of Object.entries(cost)) {
-    let left = v;
-    const fromBag = Math.min(left, G.save.bag[k] || 0);
-    addItem(k, -fromBag, 'bag'); left -= fromBag;
-    if (left > 0) addItem(k, -left, 'bank');
+  const plan = payment(ITEMS, G.save, cost, inTown);
+  if (!plan) return false;
+  for (const [where, entries] of Object.entries(plan)) {
+    for (const [id, amount] of Object.entries(entries)) addItem(id, -amount, where);
   }
   return true;
 }
@@ -1516,10 +1520,11 @@ function finishGather(p, n) {
   let amt = 1;
   if (Math.random() < p.st.gatherBonus + (mealOf(G.save) === 'stew' ? 0.25 : 0)) amt++;
   if (Math.random() < 0.2) amt++;
-  addItem(n.def.item, amt);
-  const it = ITEMS[n.def.item];
+  const id = materialId(n.def.item, rollRank(G.world.def.zone));
+  addItem(id, amt);
+  const it = ITEMS[id];
   const ny = G.world.heightAt(n.x, n.z);
-  floater(n.x, ny + 2, n.z, `+${amt}`, '#ffffff', true, 'loot', it.icon);
+  floater(n.x, ny + 2, n.z, `${it.rank} +${amt}`, '#ffffff', true, 'loot', it.icon);
   sparkleBurst(n.x, ny + 1, n.z, '#bff3df', 12, 3.5, 0.7);
   audio.sfx('gather');
   G.ui.fly?.(n.x, ny + 1, n.z, it.icon, 'bag');

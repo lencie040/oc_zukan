@@ -1,5 +1,6 @@
 // 天鳥界のアイコン。64角の共通座標、濃い輪郭と面ごとのハイライト。
 // HTML・ミニマップ・3Dの看板は同じ絵を使う。
+import { fish } from './fishing.js';
 const ink = '#382859', white = '#fffdf7';
 const palette = {
   gold: ['#fff5aa', '#ffb22f', '#d86a31'], sky: ['#c9fdff', '#63c4ff', '#5862db'],
@@ -53,7 +54,7 @@ const sword = path('M14 39L41 9 59 5 55 23 25 50Z','sky') + fill('M20 38L44 12 5
 const ring = (c, w=4) => dot(32,32,24,'none',c,w);
 const snow = Array.from({ length: 6 }, (_,i) => group('rotate('+i*60+' 32 32)',
   line('M32 32V6M24 12L32 19 40 12','#405aa0',7) + line('M32 32V6M24 12L32 19 40 12','#bffaff',3.2))).join('') + dot(32,32,7,'pearl',ink,2);
-const fin = (color, crest) => path('M40 32L59 16V48Z','gold')
+const fin = (color, crest, tail = 'gold') => path('M40 32L59 16V48Z',tail)
   + path('M4 32Q25 1 49 31Q28 61 4 32Z',color) + dot(17,29,4,ink) + dot(16,28,1.5,white)
   + line('M24 23Q30 33 24 40',white,2) + group('translate(20 -1) scale(.5)',crest);
 const bowl = color => path('M9 33Q30 3 55 33Z',color) + path('M5 31H59Q55 56 32 56Q9 54 5 31Z','pearl')
@@ -61,6 +62,7 @@ const bowl = color => path('M9 33Q30 3 55 33Z',color) + path('M5 31H59Q55 56 32 
 const art = {
   life: path('M8 29H56L51 56H13Z','leather') + line('M17 30Q17 0 32 8Q47 8 47 30',ink,6)
     + dot(20,26,11,'rose',ink) + path('M30 28Q30 9 59 6Q56 29 30 28Z','mint') + path('M6 29H58V38H6Z','paper') + star(32,43,12),
+  fishing: fin('sky',star(32,24,19)),
   cloudFin: fin('sky',wing), iceFin: fin('pearl',wing), moonFin: fin('gold',moon),
   roseFin: fin('rose',moon), jadeFin: fin('mint',bolt), boltFin: fin('night',bolt),
   carrot: path('M7 56Q12 8 36 20Q55 36 7 56Z','gold') + path('M34 22Q25 2 43 6L44 16Q61 5 58 24L42 30Z','green') + line('M16 32L24 37M22 44L28 47'),
@@ -105,6 +107,10 @@ const art = {
   gate: orb('night') + ring('#ffd26a',3) + line('M18 38C12 23 33 13 42 22C57 37 31 51 26 37Q23 30 34 30',white,4) + glint(49,14,10,'#ffe578'),
   dungeon: path('M4 54V29C4-1 60-1 60 29V54Z','night') + path('M16 54V30Q32 6 48 30V54Z',ink)
     + path('M23 55L41 37M23 37L41 55','none','#ff93ae',4) + star(32,15,10),
+  lutinoFeather: path('M9 53Q9 39 17 28L22 30L21 23Q33 7 57 5Q60 20 52 32L41 34L48 37Q44 44 32 48L29 45L29 50Q20 54 9 53Z','gold')
+    + fill('M11 51Q19 24 53 9Q33 28 11 51','#fffbe1')
+    + line('M6 59Q25 34 49 15',ink,4) + line('M6 59Q25 34 49 15','#fff3bd',1.7)
+    + glint(14,13,9,'#ffb543') + glint(52,50,7,'#b681ff'),
   crown, castle, book, sword, wand, moon, bolt, wing, heart, snow,
   // 技、武器、状態
   shot: dot(31,33,23,'rose',ink) + dot(31,33,15,white,ink,2) + dot(31,33,8,'red',ink,2)
@@ -128,10 +134,6 @@ const art = {
     + glint(48,12,10,'#fff2a9'),
   otogi: orb('night') + group('translate(7 7) scale(.77)',moon)
     + group('rotate(-30 32 32)',line('M7 26C-12 43 77 43 57 26','#ff95cb',4)) + star(44,19,10),
-  masquerade: mirror(path('M32 24Q19 15 4 14Q6 44 24 42L32 36','rose')
-    + path('M26 32Q22 23 12 24Q16 34 26 32',ink,ink,2))
-    + path('M32 11L40 22 32 34 24 22Z','gold',ink,2.8)
-    + mirror(line('M24 43Q24 51 8 51','#673b95',5)) + glint(32,51,10,'#e99329') + glint(49,15,7),
   depth: moon + dot(40,23,14,'night',ink) + line('M40 14V23L47 26',white,3) + glint(48,42,8,'#ff88c2'),
   recast: line('M7 27C10 10 29 1 45 11M57 37C54 54 35 63 19 53','#426c79',6)
     + path('M39 18L54 17 49 3Z M25 46L10 47 15 61Z','mint',ink,2.6) + group('translate(12 10) scale(.64)',bolt),
@@ -170,6 +172,13 @@ const art = {
   close: line('M14 14L50 50M14 50L50 14',ink,8),
 };
 
+const markings = [star(32,22,18), moon, wing, bolt, snow, heart];
+const scales = { E:'sky', D:'mint', C:'rose', B:'night', A:'gold' };
+const tails = { fl_river:'pearl', ray_bay:'rose', bb_coast:'sky' };
+Object.entries(fish).forEach(([id, f], i) => {
+  art[id] ??= fin(scales[f.rank], markings[i % markings.length], tails[f.map]) + (f.rank === 'A' ? glint(47,14,9,'#ff9d12') : '');
+});
+
 // 自前のSVGだけを登録。外部の文字列をSVGやURLとして埋め込まない。
 const urls = new Map();
 function url(key) {
@@ -205,7 +214,7 @@ export const elements = { 氷: 'snow', 飛: 'wing', 電: 'bolt', 草: 'herb', �
 const skills = {
   1: { basic: 'shot', q: 'blizzard', w: 'nanisuru', e: 'miracle', passive: 'heart' },
   2: { basic: 'sword', q: 'ray', e: 'horizon', passive: 'recast' },
-  3: { basic: 'darkShot', q: 'blind', w: 'otogi', e: 'masquerade', passive: 'depth' },
+  3: { basic: 'darkShot', q: 'blind', w: 'otogi', e: 'lutinoFeather', passive: 'depth' },
 };
 export function skillIcon(ch, kit, slot) {
   if (slot === 'potion') return 'potion';

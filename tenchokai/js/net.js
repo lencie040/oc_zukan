@@ -65,7 +65,8 @@ export class Net {
   roomId() {
     const map = MAPS[this.mapId];
     const revised = map?.dungeon || map?.exits.some(ex => MAPS[ex.to].sight);
-    return ROOM_PREFIX + this.mapId + (revised ? '-v2' : '');
+    const shore = map?.exits.some(ex => MAPS[ex.to].water);
+    return ROOM_PREFIX + this.mapId + (shore ? '-v3' : revised ? '-v2' : '');
   }
 
   // 部屋IDを取りに行く（取れたらホスト）

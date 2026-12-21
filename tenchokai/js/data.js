@@ -145,6 +145,7 @@ export const KIT_ITEMS = {
 // ---------------------------------------------------------------------
 //  素材・アイテム
 // ---------------------------------------------------------------------
+import { registerMaterials } from './ranks.js';
 import { provisions } from './life.js';
 export const ITEMS = {
   ...provisions,
@@ -163,8 +164,8 @@ export const ITEMS = {
 
 export const RECIPES = [
   { out: 'potion', n: 2, cost: { herb: 3, cotton: 1 } },
-  { out: 'potion2', n: 2, cost: { herb: 3, ice: 1, starshard: 1 } },
-  { out: 'potion2', n: 2, cost: { herb: 3, jade: 1, thunder: 1 } },
+  { out: 'potion2', n: 2, cost: { herb_D: 2, ice_C: 1, starshard_D: 1 } },
+  { out: 'potion2', n: 2, cost: { herb_D: 2, jade_C: 1, thunder_D: 1 } },
 ];
 
 export const SHOP = [
@@ -174,10 +175,10 @@ export const SHOP = [
 // 覚醒（Albionの装備ティアの代わり）★1〜★5、1つにつき全ステータス+6%
 export const AWAKEN = [
   { silver: 500,   cost: { cotton: 10, stone: 10 } },
-  { silver: 1500,  cost: { wood: 15, starshard: 5 } },
-  { silver: 4000,  cost: { ice: 15, jade: 10 } },
-  { silver: 10000, cost: { jade: 20, thunder: 10, bond: 1 } },
-  { silver: 25000, cost: { ice: 30, jade: 30, bond: 3 } },
+  { silver: 1500,  cost: { wood_D: 8, starshard_D: 3 } },
+  { silver: 4000,  cost: { ice_C: 6, jade_C: 5 } },
+  { silver: 10000, cost: { jade_B: 4, thunder_C: 6, bond: 1 } },
+  { silver: 25000, cost: { ice_B: 8, jade_B: 8, starshard_A: 1, bond: 3 } },
 ];
 
 // キャラ解放：コスト×1000シルバー＋ランクに応じた絆の結晶
@@ -199,6 +200,8 @@ export const NODES = {
   ice:    { name: '氷晶の柱',     item: 'ice',    lv: 8, look: 'crystal', color: '#a8e4ff' },
   jade:   { name: '翠晶の柱',     item: 'jade',   lv: 6, look: 'crystal', color: '#4fe0a0' },
 };
+
+registerMaterials(ITEMS, NODES);
 
 // ---------------------------------------------------------------------
 //  敵（見た目はイラストの雰囲気に合わせてその場で描いています）
@@ -288,10 +291,25 @@ const bb = { country: 'バボ国', planet: 'クロネ星', system: 'クロネ星
 const ray = { country: 'レー国', planet: 'ハニョ星', system: 'ハニョ星系', galaxy: 'ハニョ銀河' };
 
 export const MAPS = {
+  fl_river: {
+    ...fl, name:'綿雲の清流', water:'river', zone:'blue', lv:[1,4], theme:'hanyo', radius:52, hills:0, seed:2111,
+    exits:[{dir:'e',to:'fl_town'}], spawns:[{type:'kumopoko', n:5, lv:[1,4]}],
+    nodes:[{type:'herb',n:6},{type:'cotton',n:6}],
+  },
+  ray_bay: {
+    ...ray, name:'月灯りの湾', water:'bay', zone:'yellow', lv:[5,9], theme:'lotus', radius:56, hills:0, seed:2222,
+    exits:[{dir:'e',to:'ray_woods'}], spawns:[{type:'yoibane', n:6, lv:[5,9]}],
+    nodes:[{type:'wood',n:6},{type:'stone',n:5}],
+  },
+  bb_coast: {
+    ...bb, name:'鳴雷の海岸', water:'sea', zone:'red', lv:[12,17], theme:'dynamo', radius:60, hills:0, seed:2333,
+    exits:[{dir:'w',to:'bb_wilds'}], spawns:[{type:'raicho', n:6, lv:[12,17]}],
+    nodes:[{type:'jade',n:7},{type:'fulgurite',n:4}],
+  },
   fl_town: {
     name: 'フルリーア王都', country: 'フルリーア国', planet: 'ハニョ星', system: 'ハニョ星系', galaxy: 'ハニョ銀河',
     zone: 'safe', lv: [1, 1], theme: 'hanyo', radius: 62, seed: 101, town: 'castle', hills: 0.6,
-    exits: [{ dir: 'e', to: 'fl_meadow' }],
+    exits: [{ dir: 'e', to: 'fl_meadow' }, { dir: 'w', to: 'fl_river' }],
     gate: { x: 0, z: -34 },
     npcs: [
       { kind: 'chara', x: -16, z: -8 }, { kind: 'craft', x: 16, z: -8 },
@@ -362,7 +380,7 @@ export const MAPS = {
   },
   ray_woods: {
     ...ray, name: '灯籠の森', zone: 'yellow', lv: [5, 10], theme: 'lantern', radius: 94, seed: 1212, hills: 1.7, treeDensity: 1.6,
-    exits: [{ dir: 's', to: 'ray_garden' }, { dir: 'e', to: 'ray_spires' }],
+    exits: [{ dir: 's', to: 'ray_garden' }, { dir: 'e', to: 'ray_spires' }, { dir: 'w', to: 'ray_bay' }],
     portals: [{ kind: 'dungeon', x: -44, z: -45, to: 'ray_hall', label: '真宵の舞踏宮' }],
     spawns: [{ type: 'tomoribi', n: 10, lv: [6, 10] }, { type: 'yoibane', n: 8, lv: [5, 7] }, { type: 'nemutake', n: 6, lv: [6, 9] }],
     nodes: [{ type: 'wood', n: 14 }, { type: 'jade', n: 9 }, { type: 'herb', n: 7 }],
@@ -428,7 +446,7 @@ export const MAPS = {
   bb_wilds: {
     name: '雷鳴の荒野', country: 'バボ国', planet: 'クロネ星', system: 'クロネ星系', galaxy: 'ハニョ銀河',
     zone: 'red', lv: [10, 15], theme: 'wilds', radius: 108, seed: 808, hills: 3.0,
-    exits: [{ dir: 'w', to: 'bb_valley' }, { dir: 's', to: 'bb_farm' }, { dir: 'n', to: 'bb_plant' }],
+    exits: [{ dir: 'w', to: 'bb_valley' }, { dir: 's', to: 'bb_farm' }, { dir: 'n', to: 'bb_plant' }, { dir: 'e', to: 'bb_coast' }],
     portals: [{ kind: 'dungeon', x: 50, z: -50, to: 'bb_dungeon', label: '翠晶の大洞' }],
     spawns: [{ type: 'raicho', n: 10, lv: [10, 14] }, { type: 'shogolem', n: 8, lv: [11, 15] }, { type: 'denden', n: 6, lv: [10, 12] }],
     nodes: [{ type: 'jade', n: 14 }, { type: 'ice', n: 4 }],
