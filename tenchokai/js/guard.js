@@ -36,7 +36,7 @@ export function cleanHit(v, fx) {
   return { v: Math.round(num(v, 0, HIT_CAP)), fx: out };
 }
 
-const CASTS = ['dash', 'float', 'shot', 'barrage', 'melee', 'cone', 'blind', 'circle', 'beam', 'field'];
+const CASTS = ['dash', 'float', 'train', 'ride', 'shot', 'barrage', 'melee', 'cone', 'blind', 'circle', 'beam', 'field'];
 const LOOKS = ['star', 'eclipse'];
 const ELS = ['氷', '電', '火', '草', '水', '飛', '光', '闇'];
 // スキルの見た目（長すぎるビームや何千発もの弾で重くならないようにする）
@@ -47,6 +47,7 @@ export function cleanCast(d) {
     sp: num(d.sp, 1, 60, 22), w: num(d.w, 0.2, 12, 2), d: num(d.d, 0.1, 15, 1), ang: num(d.ang, 0.1, 6.3, 1.4),
     n: Math.floor(num(d.n, 1, 24, 1)), spr: num(d.spr, 0, 360),
   };
+  if (d.k === 'train' || d.k === 'ride') { out.r = num(d.r, 1, 50, 50); out.d = num(d.d, 0.05, 3, 1.8); }
   if (LOOKS.includes(d.look)) out.look = d.look;
   if (ELS.includes(d.el)) out.el = d.el;
   if (d.k === 'field') {

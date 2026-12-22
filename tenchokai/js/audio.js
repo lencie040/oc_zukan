@@ -100,6 +100,11 @@ const SFX = {
     noise({ f: 400, to: 3000, dur: 0.25, g: 0.07, q: 0.8 });
   },
   leap: () => noise({ f: 300, to: 1800, dur: 0.25, g: 0.12, q: 1.2 }),
+  // 汽笛「ポッポー」と、走りだす音
+  train: () => {
+    for (const [delay, dur] of [[0, 0.14], [0.2, 0.5]]) for (const [f, g] of [[740, 0.07], [932, 0.055], [1109, 0.035]]) tone({ f, to: f * 0.985, dur, g, type: 'triangle', delay, verb: 0.5 });
+    for (let i = 0; i < 9; i++) noise({ f: 900, to: 350, dur: 0.09, g: 0.07, q: 0.8, delay: 0.1 + i * 0.16 });
+  },
   beam: () => { tone({ f: 110, dur: 1.2, g: 0.08, type: 'sawtooth', lp: 900 }); noise({ f: 4000, dur: 1.2, g: 0.05, ft: 'highpass' }); },
   boom: () => { tone({ f: 120, to: 40, dur: 0.35, g: 0.28, type: 'sine' }); noise({ f: 300, to: 80, dur: 0.35, g: 0.2, ft: 'lowpass' }); },
   stun: () => { tone({ f: 1400, to: 700, dur: 0.2, g: 0.06, type: 'square', lp: 2500 }); tone({ f: 1800, to: 900, dur: 0.2, g: 0.04, type: 'square', lp: 2500, delay: 0.08 }); },

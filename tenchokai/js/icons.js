@@ -66,6 +66,14 @@ const art = {
   harvestHeart: group('translate(13 15) scale(.76)',heart)
     + path('M32 29Q9 27 8 9Q31 7 32 29Z','green') + path('M32 29Q34 7 56 6Q53 24 32 29Z','mint')
     + line('M32 29V20',ink,3) + glint(11,40,8,'#ffd554'),
+  dreamTrain: line('M3 57H61',ink,5) + line('M3 57H61','#ffd554',2)
+    + path('M7 20H27V49H7Z','mint') + path('M4 13H30V21H4Z','sky') + path('M12 26H22V36H12Z','gold',ink,2.5)
+    + path('M27 28H50Q57 28 57 38Q57 49 50 49H27Z','mint') + path('M39 28L37 15H49L47 28Z','rose')
+    + [15,31,47].map(x=>dot(x,51,6.5,'night') + dot(x,51,2.2,'#ffd554')).join('') + star(47,38,8) + glint(56,10,8),
+  trainWhistle: path('M8 24H40V14H57V26Q59 53 36 54Q17 54 15 38H8Z','gold') + dot(36,39,9,'night')
+    + line('M8 31H23',white,3) + path('M20 24V16H31V24Z','sky') + line('M13 10L9 4M23 8V2M33 10L38 4',ink,3.5) + glint(53,8,7,'#ffb1d2'),
+  sleepyGuard: path('M32 4L56 13V31Q55 51 32 60Q9 51 8 31V13Z','sky') + path('M32 11L50 18V31Q49 46 32 53Q15 46 14 31V18Z','pearl',ink,2.5)
+    + line('M19 29Q23 34 28 29M36 29Q41 34 45 29',ink,3.2) + dot(32,40,4.2,'rose',ink,2.5) + line('M45 5H57L46 16H58','#7b63d8',4),
   yolk: mirror(path('M26 30Q16 25 4 13Q1 25 10 32L6 33Q11 43 24 43Z','pearl'))
     + dot(32,29,15,'gold',ink,3.5) + dot(27,23,4,white)
     + line('M19 53Q32 58 45 53','#368b71',4) + glint(48,9,8,'#ffb22f'),
@@ -241,6 +249,7 @@ const skills = {
   1: { basic: 'shot', q: 'blizzard', w: 'nanisuru', e: 'miracle', passive: 'heart' },
   2: { basic: 'sword', q: 'ray', e: 'horizon', passive: 'recast' },
   4: { basic: 'sword', q: 'sproutRush', e: 'yolk', passive: 'harvestHeart' },
+  5: { basic: 'shot', q: 'dreamTrain', e: 'trainWhistle', passive: 'sleepyGuard' },
   3: { basic: 'darkShot', q: 'blind', w: 'otogi', e: 'lutinoFeather', passive: 'depth' },
 };
 export function skillIcon(ch, kit, slot) {

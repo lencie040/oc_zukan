@@ -886,7 +886,7 @@ export function createUI(api) {
         if (ti) outlined(titleOf(ti), s[0], s[1] - (f < 0.999 ? 23 : 17), '#ffe6a3', 9.5, 700);
         const b = bubbles.get('self');
         if (b) { b.t += dt; if (b.t > 4.5) bubbles.delete('self'); else bubble(b.text, s[0], s[1] - (ti ? 40 : 28), b.t); }
-        if (p.channel && p.channel.kind !== 'dash') {
+        if (p.channel && p.channel.kind !== 'dash' && p.channel.kind !== 'ride') {
           const k = Math.min(1, p.channel.t / p.channel.dur);
           const sb = toScreen(p.x, p.y - 0.2, p.z);
           if (sb) {
@@ -1641,7 +1641,7 @@ export function showTitle(save, onStart) {
   const card = (ch, on, single) => {
     const ecol = ELEMENTS[ch.elements?.[0]]?.color || '#6aa8ff';
     const kit = kitOf(ch);
-    const role = kit.passive?.kind === 'healOnResource' ? '突進・採取で回復' : kit.passive?.kind === 'depth' ? '遠距離・妨害' : kit.basic.kind === 'shot' ? '遠距離・すばやい' : '近距離・がんじょう';
+    const role = kit.e?.acts[0].kind === 'ride' ? '遠距離・列車で突進' : kit.passive?.kind === 'healOnResource' ? '突進・採取で回復' : kit.passive?.kind === 'depth' ? '遠距離・妨害' : kit.basic.kind === 'shot' ? '遠距離・すばやい' : '近距離・がんじょう';
     const summary = ch.text?.active?.split('。')[0] || '';
     const lv = save?.chars?.[ch.id]?.lv;
     return `<button class="starter ${on ? 'on' : ''} ${single ? 'single' : ''}" data-id="${ch.id}" role="radio" aria-checked="${on}" style="--ec:${ecol}">

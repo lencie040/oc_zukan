@@ -29,3 +29,23 @@ export function advanceDash(d, elapsed, world, targets, onHit) {
   }
   return !d.stopped && elapsed < d.dur;
 }
+
+// 夢の列車は木や海の上も走るので、止まらずに終点まで進む。
+export const SKY = { walkable: () => true, collide: (x, z) => [x, z] };
+// 乗って進めるのは、いちばん遠くの安全に降りられる地面まで（橋の先のワープや星門の中では降りない）。
+export function trackEnd(world, x, z, dx, dz, range) {
+  for (let d = range; d >= 1; d -= 0.5) {
+    const ex = x + dx * d, ez = z + dz * d;
+    if (!world.walkable(ex, ez)) continue;
+    const [cx, cz] = world.collide(ex, ez, 0.45);
+    if (Math.hypot(cx - ex, cz - ez) > 0.001) continue;
+    if (world.exits?.some((o) => ex * o.dx + ez * o.dz > o.warpAt - 2 && Math.abs(ex * o.px + ez * o.pz) < o.width)) continue;
+    if (world.portals?.some((o) => Math.hypot(o.x - ex, o.z - ez) < o.r + 1)) continue;
+    return d;
+  }
+  return 0;
+}
+export function startTrain(act, origin, dx, dz, range = act.range) {
+  const run = { ...act, range, dur: act.dur * range / act.range };
+  return { ...startDash(run, origin, dx, dz), kind: act.kind };
+}

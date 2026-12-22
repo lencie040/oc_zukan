@@ -1,5 +1,5 @@
 import { G, damagePlayer, hitSpark, floater, writeSave } from './game.js';
-import { PvPRoom, openZone, opponent, paired } from './pvp.js';
+import { PvPRoom, openZone, opponent, paired, resists } from './pvp.js';
 
 const now = () => performance.now() / 1000;
 const nameOf = id => id === G.pid ? G.save.name : G.remotes.get(id)?.name || 'プレイヤー';
@@ -118,7 +118,8 @@ export class PvPSession {
       this.lastThreat = msg.from;
     }
     this.threatTime = G.t;
-    if (msg.stun > 0) p.buffs.stun = { t: Math.min(4, msg.stun) };
+    if (msg.stun > 0 && resists(p.kit, 'stun')) floater(p.x, p.y + p.bb.h + p.bb.hop + 0.5, p.z, 'スタン無効', '#fff3a0', false, 'info');
+    else if (msg.stun > 0) p.buffs.stun = { t: Math.min(4, msg.stun) };
     if (msg.blind > 0) p.buffs.blind = { t: Math.min(4, msg.blind) };
     p.lastCombat = G.t;
     const amount = msg.power > 0 ? damagePlayer(Math.min(1e5, msg.power), Array.isArray(msg.elements) ? msg.elements : [], { opponent: nameOf(msg.from) }) : 0;

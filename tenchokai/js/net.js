@@ -3,7 +3,7 @@
 // 後から来た人はホストにつなぐ。ホストが敵を動かし、みんなに配る。ホストが抜けたら残った誰かが引き継ぐ。
 
 // 対人戦のルールを共有できない旧版とは部屋を分ける。
-const ROOM_PREFIX = 'tenchokai-oczukan-v5-';
+const ROOM_PREFIX = 'tenchokai-oczukan-v6-';
 const MAX_CONNS = 40, MAX_PER_SECOND = 300;
 
 function peerOptions() {

@@ -114,7 +114,7 @@ test('ホストが裏に回ると部屋を空け、残った人が引きつぎ�
 test('接続に失敗した後の古いタイマーが、新しい部屋をこわさない', async () => {
   const broker = createBroker(), net = await netOf(broker, 'ccc');
   // 部屋IDだけ残っていて、つなぐ直前に消えた状態
-  const ghost = new broker.Peer('tenchokai-oczukan-v5-m'); await wait(5);
+  const ghost = new broker.Peer('tenchokai-oczukan-v6-m'); await wait(5);
   const timers = [], real = globalThis.setTimeout;
   globalThis.setTimeout = (fn, ms, ...rest) => { if (ms >= 8000) { timers.push(fn); return 0; } return real(fn, ms, ...rest); };
   net.join('m'); await new Promise((r) => real(r, 3)); ghost.destroy();

@@ -13,7 +13,8 @@ import {
   bindFx, addEffect, updateEffects, disposeObj, hdr, magicCircle, lightPillar, shockwave, flashDisc, sparkleBurst,
   poof, dust, slash, telegraphMaterial, impact,
 } from './fx.js';
-import { startDash, advanceDash } from './dash.js';
+import { startDash, advanceDash, startTrain, trackEnd, SKY } from './dash.js';
+import { trainFx } from './train.js';
 import { rollRank, materialId, payment, usableCount } from './ranks.js';
 import { mealOf } from './life.js';
 import { specialAttack, turnHand } from './bosses.js';
@@ -34,7 +35,7 @@ export const G = {
   player: null,
   enemies: new Map(),
   remotes: new Map(),
-  projectiles: [], effects: [], fields: [], telegraphs: [],
+  projectiles: [], trains: [], effects: [], fields: [], telegraphs: [],
   floaters: [],
   save: null,
   charTex: new Map(),
@@ -418,6 +419,16 @@ export function updatePlayer(dt, input) {
         }
       }
     }
+    if (c.kind === 'ride') {
+      const moving = advanceDash(c, c.t, SKY, G.enemies.values(), e => hitEnemy(e, c.act.power, {}));
+      p.x = c.x; p.z = c.z;
+      p.bb.hop = 1.6 * Math.max(0, Math.min(1, c.t / 0.15, (c.dur - c.t) / 0.15));
+      if (!moving) {
+        p.channel = null; p.bb.hop = 0; p.bb.land = 1;
+        const y = G.world.heightAt(p.x, p.z);
+        shockwave(p.x, y, p.z, 2.2, '#fff3a0'); dust(p.x, y, p.z);
+      }
+    }
     if (c.kind === 'gather') {
       if (input.moved || p.moveTo) { p.channel = null; G.ui.toast('採取を中断'); }
       else if (c.t >= c.dur) finishGather(p, c.node);
@@ -503,7 +514,7 @@ export function updatePlayer(dt, input) {
 
 function checkWarp(p) {
   const w = G.world;
-  if (G.warping) return;
+  if (G.warping || p.channel?.kind === 'ride') return;
   // 赤ゾーンへの橋に乗ったら、渡る前に注意を出す
   const br = w.onBridge(p.x, p.z);
   const key = br ? w.id + '>' + br.to : null;
@@ -567,6 +578,13 @@ export function castSlot(slot, free = false) {
   const sk = p.kit[slot];
   const fail = (msg, quiet) => { G.ui.slotFail?.(slot); if (msg) G.ui.toast(msg, 'warn'); if (!quiet) audio.sfx('error'); return false; };
   if (!sk) return fail('このキャラはそのスキルを持っていません');
+  // 照準：マウス位置。タッチ時はターゲットか正面
+  let tx = G.aim.x, tz = G.aim.z;
+  if (G.touchMode || p.target?.pid) {
+    const t = p.target || nearestEnemy(p.x, p.z, 22);
+    if (t) { tx = t.x; tz = t.z; } else { tx = p.x + p.dirX * 5; tz = p.z + p.dirZ * 5; }
+  }
+  const a = aimDir(p, tx, tz);
   if (!free) {
     if (!canAct(p)) return fail(null, true);
     if (p.cds[slot] > 0) return fail(null, true);
@@ -574,6 +592,7 @@ export function castSlot(slot, free = false) {
       const get = Object.entries(p.kit).find(([, s]) => s?.acts?.some((a) => a.kind === 'grant' && a.item === sk.item));
       return fail(`「${KIT_ITEMS[sk.item]?.name || sk.item}」を持っていません${get ? `（スペシャル「${get[1].name}」で手にはいります）` : ''}`);
     }
+    if (sk.acts.some((o) => o.kind === 'ride' && !trackEnd(G.world, p.x, p.z, a.dx, a.dz, o.range))) return fail('この先には列車から降りられる場所がない');
     if (p.en < (sk.en || 0)) return fail(`エナジーが足りない（あと${Math.ceil((sk.en || 0) - p.en)}）`);
     p.en -= sk.en || 0;
     p.cds[slot] = sk.cd * (1 - p.st.cdr);
@@ -583,13 +602,6 @@ export function castSlot(slot, free = false) {
   const ecol = ELEMENTS[p.ch.elements?.[0]]?.color || '#ffffff';
   magicCircle(p.x, p.y, p.z, ecol, 2.0 + (sk.en || 0) / 25);
   audio.sfx('cast', p.ch.elements?.[0]);
-  // 照準：マウス位置。タッチ時はターゲットか正面
-  let tx = G.aim.x, tz = G.aim.z;
-  if (G.touchMode || p.target?.pid) {
-    const t = p.target || nearestEnemy(p.x, p.z, 22);
-    if (t) { tx = t.x; tz = t.z; } else { tx = p.x + p.dirX * 5; tz = p.z + p.dirZ * 5; }
-  }
-  const a = aimDir(p, tx, tz);
   p.dirX = a.dx; p.dirZ = a.dz;
   if (Math.abs(a.dx) > 0.1) p.bb.face = a.dx > 0 ? 1 : -1;
   p.bb.lunge = 1;
@@ -620,6 +632,21 @@ function runAct(p, act, a, tx, tz) {
       emitCast({ k: 'dash', x: p.x, z: p.z, dx: a.dx, dz: a.dz });
       audio.sfx('leap');
       break;
+    case 'train':
+      G.trains.push(startTrain(act, p, a.dx, a.dz));
+      runTrain({ x: p.x, z: p.z, dx: a.dx, dz: a.dz, r: act.range, d: act.dur });
+      emitCast({ k: 'train', x: p.x, z: p.z, dx: a.dx, dz: a.dz, r: act.range, d: act.dur });
+      audio.sfx('train');
+      break;
+    case 'ride': {
+      const c = startTrain(act, p, a.dx, a.dz, trackEnd(G.world, p.x, p.z, a.dx, a.dz, act.range));
+      p.channel = c;
+      p.gatherNode = p.interact = p.gust = null;
+      runTrain({ x: p.x, z: p.z, dx: a.dx, dz: a.dz, r: c.act.range, d: c.dur }, () => (p.channel === c ? p : null));
+      emitCast({ k: 'ride', x: p.x, z: p.z, dx: a.dx, dz: a.dz, r: c.act.range, d: c.dur });
+      audio.sfx('train');
+      break;
+    }
     case 'float':
       p.buffs.float = { t: act.dur, dur: act.dur, spark: 0 };
       shockwave(p.x, p.y, p.z, 2.3, '#ffe778');
@@ -712,6 +739,18 @@ function runAct(p, act, a, tx, tz) {
       break;
     }
     default: break;
+  }
+}
+
+// 夢の列車：絵は train.js。自分が出した列車だけが敵に当たる
+function runTrain(c, rider) {
+  trainFx({ x: c.x, z: c.z, dx: c.dx, dz: c.dz, range: c.r, dur: c.d, heightAt: G.world.heightAt, still: G.save.settings.reduceMotion, rider });
+}
+function updateTrains(dt) {
+  for (let i = G.trains.length - 1; i >= 0; i--) {
+    const c = G.trains[i];
+    c.t += dt;
+    if (!advanceDash(c, c.t, SKY, G.enemies.values(), e => hitEnemy(e, c.act.power, {}))) G.trains.splice(i, 1);
   }
 }
 
@@ -1796,7 +1835,7 @@ function updateRemotes(dt) {
     if (r.f) r.bb.face = r.f;
     r.y = G.world.heightAt(r.x, r.z);
     r.bb.root.position.set(r.x, r.y, r.z);
-    r.bb.ring.material.color.set(r.bb.hop > 0 ? '#ffe778' : G.pvp.canAttack(r.pid) ? '#ff4766' : '#5fd38a');
+    r.bb.ring.material.color.set(r.bb.hop > 0 && r.kit.e?.acts[0].kind === 'float' ? '#ffe778' : G.pvp.canAttack(r.pid) ? '#ff4766' : '#5fd38a');
     r.bb.mat.opacity = r.dead ? 0.4 : 1;
     animateBillboard(r.bb, dt, moving, G.t + r.x, 1);
     if (G.net.authority && G.t - r.seen > 8) removeRemote(r.pid);
@@ -1812,6 +1851,8 @@ export function remoteCast(raw) {
   if (r) { r.bb.lunge = 1; if (Math.abs(c.dx || 0) > 0.1) r.bb.face = c.dx > 0 ? 1 : -1; }
   switch (c.k) {
     case 'dash': sparkleBurst(c.x, G.world.heightAt(c.x, c.z) + 0.8, c.z, '#a6ed78', 12, 4, 0.42, 0.48); break;
+    case 'train': runTrain(c); break;
+    case 'ride': runTrain(c, () => G.remotes.get(c.from)); break;
     case 'float': shockwave(c.x, G.world.heightAt(c.x, c.z), c.z, 2.3, '#ffe778'); break;
     case 'shot': spawnProjectile({ x: c.x, z: c.z, dx: c.dx, dz: c.dz, speed: c.sp, range: c.r, power: 0, mine: false, el: c.el, look: c.look }); break;
     case 'barrage': {
@@ -1942,6 +1983,7 @@ export function updateGame(dt, input) {
   updateEnemyVisuals(dt);
   updateRemotes(dt);
   updateProjectiles(dt);
+  updateTrains(dt);
   updateTelegraphs(dt);
   updateFields(dt);
   updateEffects(dt);
@@ -1953,7 +1995,7 @@ export function clearTransient() {
   for (const pr of G.projectiles) removeProjectile(pr);
   for (const f of [...G.effects, ...G.fields]) { G.scene.remove(f.obj); disposeObj(f.obj); }
   for (const t of G.telegraphs) if (t.obj) { G.scene.remove(t.obj); disposeObj(t.obj); }
-  G.projectiles = []; G.effects = []; G.fields = []; G.telegraphs = []; G.floaters = [];
+  G.projectiles = []; G.trains = []; G.effects = []; G.fields = []; G.telegraphs = []; G.floaters = [];
 }
 
 // ---------------------------------------------------------------------

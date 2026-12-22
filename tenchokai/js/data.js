@@ -2,7 +2,7 @@
 //  天鳥界オンライン — ゲームデータ
 //  スプレッドシート「天鳥界」のキャラ情報はここに書き写してあります。
 //  キャラを増やすときは CHARACTERS に1件足して、
-//  イラストを リポジトリの「天鳥界/」フォルダ に「0005.png」のように置くだけでOK。
+//  イラストを リポジトリの「天鳥界/」フォルダ に「0006.png」のように置くだけでOK。
 //  kit（スキルの動き）を書かなければ、属性とステータスから自動で作られます。
 // =====================================================================
 
@@ -157,6 +157,34 @@ export const CHARACTERS = [
       ] },
       e: { name: '浮黄身', cd: 16, en: 24, acts: [{ kind: 'float', dur: 2 }] },
       passive: { name: 'ごみごーみ', kind: 'healOnResource', amount: 45 },
+    },
+  },
+  {
+    id: 5,
+    name: 'ちいさな車掌 ミルキキシェー',
+    short: 'ミルキキシェー',
+    kana: 'ちいさなしゃしょう みるききしぇー',
+    rank: 'SS', cost: 4.4,
+    world: '天鳥界', galaxy: 'ハニョ銀河', system: 'ハニョ星系', planet: 'ハニョ星', country: 'レー国',
+    stats: { hp: 35, atk: 140, def: 55, com: 33, spd: 41, int: 33 },
+    elements: ['光', '飛'],
+    img: '0005.png', height: 2.8,
+    text: {
+      active: '「しゅっぱーつ！」前方50mへ夢の列車を発進させる。当たった敵に威力30のダメージ',
+      passive: '「ふあぁぁ...」一部のデバフ(現状はスタンのみ)を受けない',
+      special: '「ポッポー！」夢の列車へ搭乗し、50m先まで発進させる。当たった敵に威力50のダメージ',
+      weapon: '',
+    },
+    kit: {
+      basic: { kind: 'shot', range: 10, power: 20, speed: 22, look: 'star' },
+      // 夢の列車は木や段差の上を走る。durは50mを走りきる秒数
+      q: { name: 'しゅっぱーつ！', cd: 8, en: 20, acts: [
+        { kind: 'train', range: 50, radius: 1.3, dur: 1.8, power: 30 },
+      ] },
+      e: { name: 'ポッポー！', cd: 16, en: 28, acts: [
+        { kind: 'ride', range: 50, radius: 1.3, dur: 1.9, power: 50 },
+      ] },
+      passive: { name: 'ふあぁぁ...', kind: 'resist', debuffs: ['stun'] },
     },
   },
 ];

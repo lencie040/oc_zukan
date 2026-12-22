@@ -173,7 +173,7 @@ G.net = net;
 
 function myState() {
   const p = G.player;
-  return { pid: G.pid, n: G.save.name, c: p.ch.id, x: +p.x.toFixed(2), z: +p.z.toFixed(2), f: p.bb.face, hp: Math.round(p.hp), mhp: p.st.maxHp, lv: p.cs.lv, stars: p.cs.stars, ti: G.save.log?.title || '', lift: p.buffs.float ? +p.bb.hop.toFixed(2) : 0, d: p.dead ? 1 : 0, m: p.moving ? 1 : 0 };
+  return { pid: G.pid, n: G.save.name, c: p.ch.id, x: +p.x.toFixed(2), z: +p.z.toFixed(2), f: p.bb.face, hp: Math.round(p.hp), mhp: p.st.maxHp, lv: p.cs.lv, stars: p.cs.stars, ti: G.save.log?.title || '', lift: p.buffs.float || p.channel?.kind === 'ride' ? +p.bb.hop.toFixed(2) : 0, d: p.dead ? 1 : 0, m: p.moving ? 1 : 0 };
 }
 function remoteState(r) {
   return { pid: r.pid, n: r.name, c: r.c, x: +r.x.toFixed(2), z: +r.z.toFixed(2), f: r.bb.face, hp: r.hp, mhp: r.mhp, lv: r.lv, stars: r.stars, ti: r.ti || '', lift: r.bb.hop, d: r.dead ? 1 : 0 };
@@ -237,7 +237,7 @@ async function loadMap(id, opts = {}) {
   }
   else {
     const p = G.player;
-    p.x = x; p.z = z; p.moveTo = null; p.target = null; p.gatherNode = null; p.interact = null; p.channel = null; p.leap = null; p.gust = null; p.queue = [];
+    p.x = x; p.z = z; p.moveTo = null; p.target = null; p.gatherNode = null; p.interact = null; p.channel = null; p.leap = null; p.gust = null; p.queue = []; p.bb.hop = 0;
     G.scene.add(p.bb.root); // タイトル→ゲームのときなどに外れていても戻す
   }
   camFollow.set(x, w.heightAt(x, z), z);

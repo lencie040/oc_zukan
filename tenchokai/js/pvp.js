@@ -1,10 +1,13 @@
-import { startDash, advanceDash } from './dash.js';
+import { startDash, advanceDash, startTrain, trackEnd, SKY } from './dash.js';
 
 // 部屋のホストだけが進める対人戦。時刻はホストの単調時計（秒）。
 export const openZone = zone => zone === 'yellow' || zone === 'red';
 export const opponent = (pairs, id) => pairs.find(d => d.from === id || d.to === id);
 export const paired = (pairs, a, b) => pairs.some(d => d.active &&
   ((d.from === a && d.to === b) || (d.from === b && d.to === a)));
+
+// パッシブで受けつけないデバフ
+export const resists = (kit, debuff) => kit?.passive?.kind === 'resist' && kit.passive.debuffs.includes(debuff);
 
 export class PvPRoom {
   constructor(zone, actor, send, world) {
@@ -109,6 +112,10 @@ export class PvPRoom {
     const strike = { from, to, x, z, act, power, elements: p.ch.elements, at: now };
     if (act.kind === 'dash') {
       this.strikes.push({ ...strike, dash: startDash(act, p, Math.cos(angle), Math.sin(angle)) });
+    } else if (act.kind === 'train' || act.kind === 'ride') {
+      const dx = Math.cos(angle), dz = Math.sin(angle);
+      const run = act.kind === 'ride' ? trackEnd(this.world, x, z, dx, dz, act.range) : act.range;
+      if (run > 0) this.strikes.push({ ...strike, dash: startTrain(act, p, dx, dz, run) });
     } else if (act.kind === 'beam') {
       for (let i = 0; i < Math.ceil(act.dur / act.tick); i++) {
         this.strikes.push({ ...strike, at: now + i * act.tick, angle });
@@ -129,9 +136,9 @@ export class PvPRoom {
     if (now < at) return true;
     const t = this.actor(to), dx = t.x - s.x, dz = t.z - s.z;
     if (s.dash) {
-      if (this.members.get(from).stunnedUntil > now) return false;
+      if (act.kind === 'dash' && this.members.get(from).stunnedUntil > now) return false;
       let hit = false;
-      const moving = advanceDash(s.dash, now - at, this.world, [t], () => { hit = true; });
+      const moving = advanceDash(s.dash, now - at, act.kind === 'dash' ? this.world : SKY, [t], () => { hit = true; });
       if (!hit) return moving;
     } else if (s.angle !== undefined) {
       if (s.homing) s.angle = Math.atan2(dz, dx);
@@ -150,9 +157,9 @@ export class PvPRoom {
       }
     } else if (Math.hypot(dx, dz) > (act.range ?? act.radius) + 0.65) return false;
     const stun = act.stun || 0, blind = act.kind === 'blind' ? act.dur : 0;
-    const m = this.members.get(to);
-    if (stun) m.stunnedUntil = now + stun;
-    m.blocked = Math.max(m.blocked, now + Math.max(stun, blind));
+    const m = this.members.get(to), held = resists(t.kit, 'stun') ? 0 : stun;
+    if (held) m.stunnedUntil = now + held;
+    m.blocked = Math.max(m.blocked, now + Math.max(held, blind));
     const id = ++this.serial;
     this.receipts.set(id, { from, to, power: s.power, until: now + 5 });
     this.send({ kind: 'hit', id, from, to, power: s.power, elements: s.elements, stun, blind });
