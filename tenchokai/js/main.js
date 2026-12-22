@@ -1,13 +1,15 @@
-import { musicFor } from './score.js';
 // 起動・カメラ・操作・マップ読み込み・オンライン同期
 import * as THREE from '../lib/three.module.min.js';
 import { initIcons } from './icons.js';
 import { MAPS, TOWNS, START_MAP, ITEMS, KIT_ITEMS } from './data.js';
+import { musicFor } from './score.js';
+import { text, validPid, cleanCast, cleanHit, validAttack, validKill } from './guard.js';
+import { keyOf, isShortcut, typing } from './keys.js';
 import { buildWorld } from './world.js';
 import {
-  G, newSave, loadSave, writeSave, loadCharTextures, createPlayer, createEnemy, clearEnemies, clearTransient,
+  G, newSave, loadSave, writeSave, lockSave, rememberWorld, restoreWorld, loadCharTextures, createPlayer, createEnemy, clearEnemies, clearTransient,
   updateGame, castSlot, usePotion, nearestEnemy, upsertRemote, removeRemote, clearRemotes, remoteCast,
-  applyEnemyDamage, applyGather, enemySnapshotFull, enemySnapshots, applyEnemySnapshots, replaceEnemies,
+  applyEnemyDamage, applyGather, setNode, applySpawn, enemySnapshotFull, enemySnapshots, applyEnemySnapshots, replaceEnemies,
   spawnEnemyAttack, onEnemyKilled, charById,
 } from './game.js';
 import { PvPSession } from './pvp-session.js';
@@ -22,7 +24,30 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ---------------- レンダラー ----------------
 const canvas = document.getElementById('view');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: params.has('test') });
+// 続けられなくなったときの案内（よみこみ画面を使いまわす）
+function fatal(title, message) {
+  const el = document.getElementById('loading');
+  el.className = 'show failed';
+  el.innerHTML = '<div class="lbox" role="alert"><small>TENCHOKAI ONLINE</small><b></b><span></span><button class="btn">読みこみ直す</button></div>';
+  el.querySelector('b').textContent = title;
+  el.querySelector('span').textContent = message;
+  el.querySelector('button').onclick = () => location.reload();
+}
+function makeRenderer() {
+  try {
+    return new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: params.has('test') });
+  } catch (err) {
+    fatal('3D画面をひらけませんでした', 'ブラウザの設定でハードウェアアクセラレーションをオンにするか、別のブラウザでためしてください。');
+    throw err;
+  }
+}
+const renderer = makeRenderer();
+canvas.addEventListener('webglcontextlost', (ev) => {
+  ev.preventDefault();
+  writeSave();
+  fatal('画面の描画が止まりました', '進み具合は保存しました。もどらないときは読みこみ直してください。');
+});
+canvas.addEventListener('webglcontextrestored', () => { document.getElementById('loading').className = 'hide'; });
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -59,6 +84,7 @@ const pxScale = () => renderer.domElement.height / (2 * Math.tan(THREE.MathUtils
 let ui = null;
 const pvp = G.pvp = new PvPSession();
 const seconds = () => performance.now() / 1000;
+const validPvp = (s) => !!s && Array.isArray(s.guards) && Array.isArray(s.pairs) && s.pairs.every((d) => d && validPid(d.from) && validPid(d.to));
 const net = new Net({
   localPid: G.pid,
   status: (t) => ui?.status(t),
@@ -66,12 +92,12 @@ const net = new Net({
   remoteCount: () => G.remotes.size,
   onBecomeHost: () => {
     // それまで受け取っていた敵の状態をそのまま引き継いで、自分が動かす
-    for (const e of G.enemies.values()) { e.state = e.dead ? 'idle' : 'chase'; e.target = null; e.windup = 0; e.respawnT = e.respawnT || e.respawn; }
+    for (const e of G.enemies.values()) { e.state = e.dead ? 'idle' : 'chase'; e.target = null; e.windup = 0; e.respawnT = e.dead ? e.respawnT || e.respawn : 0; }
   },
   onBecomeClient: () => { net.toHost({ t: 'hello', ...myState() }); },
   onLeave: (pid) => removeRemote(pid),
   onHostData: (d, pid, conn) => {
-    if (!pid) return;
+    if (!pid || !G.world || !G.player) return;
     switch (d.t) {
       case 'hello':
         upsertRemote({ ...d, pid });
@@ -91,12 +117,18 @@ const net = new Net({
         pvp.room.request(pid, d, seconds());
         if (d.action === 'accept') syncT = 0;
         break;
-      case 'cast': remoteCast({ ...d, from: pid }); net.broadcast({ ...d, from: pid }, conn); break;
-      case 'dmg': applyEnemyDamage(G.enemies.get(d.e), Number(d.v) || 0, d.fx || {}, pid); break;
+      case 'cast': {
+        const cast = cleanCast(d);
+        if (!cast) break;
+        remoteCast({ ...cast, from: pid }); net.broadcast({ t: 'cast', ...cast, from: pid }, conn);
+        break;
+      }
+      case 'dmg': { const hit = cleanHit(d.v, d.fx); applyEnemyDamage(G.enemies.get(d.e), hit.v, hit.fx, pid); break; }
       case 'gather': applyGather(d.n); break;
       case 'chat': {
         const name = G.remotes.get(pid)?.name || '???';
-        const m = String(d.m || '').slice(0, 80);
+        const m = text(d.m, 80).trim();
+        if (!m) break;
         ui.chat(name, m); net.broadcast({ t: 'chat', n: name, m }, conn);
         break;
       }
@@ -104,34 +136,30 @@ const net = new Net({
     }
   },
   onClientData: (d) => {
+    if (!d || !G.world || !G.player) return;
     switch (d.t) {
       case 'welcome':
         replaceEnemies(d.enemies || []);
-        (d.nodes || []).forEach((c, i) => { if (G.world.nodes[i]) G.world.nodes[i].charges = c; });
-        for (const s of d.players || []) upsertRemote(s);
-        pvp.sync(d.pvp);
+        if (Array.isArray(d.nodes)) d.nodes.forEach((c, i) => setNode(i, c));
+        if (Array.isArray(d.players)) for (const s of d.players) upsertRemote(s);
+        if (validPvp(d.pvp)) pvp.sync(d.pvp);
         break;
       case 'pvpEvent': pvp.receive(d); break;
       case 'ps': {
+        if (!Array.isArray(d.p)) break;
         const seen = new Set();
-        for (const s of d.p) { if (s.pid !== G.pid) { upsertRemote(s); seen.add(s.pid); } }
+        for (const s of d.p) { if (s && s.pid !== G.pid) { upsertRemote(s); seen.add(s.pid); } }
         for (const pid of [...G.remotes.keys()]) if (!seen.has(pid)) removeRemote(pid);
-        pvp.sync(d.pvp);
+        if (validPvp(d.pvp)) pvp.sync(d.pvp);
         break;
       }
       case 'es': applyEnemySnapshots(d.e); break;
-      case 'eatk': spawnEnemyAttack(d); break;
-      case 'kill': onEnemyKilled(d); break;
-      case 'spawn': {
-        const s = d.e;
-        let e = G.enemies.get(s.id);
-        if (!e) e = createEnemy({ id: s.id, type: s.type, x: s.x, z: s.z, lv: s.lv, summoned: s.summoned, respawn: s.respawn });
-        e.dead = false; e.hp = s.hp; e.x = e.tx = s.x; e.z = e.tz = s.z; e.bb.root.visible = true; e.bb.mat.opacity = 1; e.bb.sprite.position.y = 0; e.bb.pop = 1;
-        break;
-      }
-      case 'node': if (G.world.nodes[d.n]) G.world.nodes[d.n].charges = d.c; break;
+      case 'eatk': if (validAttack(d)) spawnEnemyAttack(d); break;
+      case 'kill': if (validKill(d)) onEnemyKilled(d); break;
+      case 'spawn': applySpawn(d.e); break;
+      case 'node': setNode(d.n, d.c); break;
       case 'cast': if (d.from !== G.pid) remoteCast(d); break;
-      case 'chat': ui.chat(d.n, d.m); break;
+      case 'chat': { const m = text(d.m, 80).trim(); if (m) ui.chat(text(d.n, 12) || '???', m); break; }
       case 'leave': removeRemote(d.pid); break;
       default: break;
     }
@@ -158,18 +186,17 @@ function netSync(dt) {
   }
 }
 
-// バックグラウンドのタブがホストだと敵が止まるので、ホストを譲る
-let hiddenT = null;
+// うらに回ったとき：進み具合を保存して音を止める。ホストのままだと敵が止まるので、部屋も空ける。
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) hiddenT = setTimeout(() => net.handoff(), 4000);
-  else clearTimeout(hiddenT);
+  if (document.hidden) writeSave();
+  net.setHidden(document.hidden);
   audio.setHidden(document.hidden);
 });
 
 // ---------------- マップ読み込み ----------------
 
 async function loadMap(id, opts = {}) {
-  if (G.loadingMap) return;
+  if (G.loadingMap || !Object.hasOwn(MAPS, id)) return;
   G.loadingMap = true;
   G.warping = true;
   const def = MAPS[id];
@@ -178,6 +205,7 @@ async function loadMap(id, opts = {}) {
     if (opts.via !== 'stay') audio.sfx('warp');
     await wait(G.save?.settings.reduceMotion ? 220 : 480);
   }
+  rememberWorld();
   net.leave();
   clearRemotes(); clearEnemies(); clearTransient();
   if (G.world) { scene.remove(G.world.group); G.world.dispose(); }
@@ -186,6 +214,7 @@ async function loadMap(id, opts = {}) {
   scene.add(w.group);
   scene.fog = new THREE.Fog(w.fog, 70, w.theme.dark ? 420 : 620);
   for (const sp of w.spawnList) createEnemy(sp);
+  restoreWorld(); // 少し前にたおした敵や採った素材は、まだ休んでいる
 
   // 到着地点
   let x = 0, z = 8;
@@ -197,7 +226,10 @@ async function loadMap(id, opts = {}) {
   if (!w.walkable(x, z)) { x = 0; z = 8; }
   [x, z] = w.collide(x, z, 0.6);
 
-  if (!G.player) createPlayer(x, z);
+  if (!G.player) {
+    const p = createPlayer(x, z);
+    if (opts.via === 'load' && G.save.hp > 0) p.hp = Math.max(1, Math.round(p.st.maxHp * Math.min(1, G.save.hp)));
+  }
   else {
     const p = G.player;
     p.x = x; p.z = z; p.moveTo = null; p.target = null; p.gatherNode = null; p.interact = null; p.channel = null; p.leap = null; p.gust = null; p.queue = [];
@@ -218,7 +250,7 @@ async function loadMap(id, opts = {}) {
 }
 
 // ---------------- カメラ ----------------
-const camFollow = new THREE.Vector3();
+const camFollow = new THREE.Vector3(), eye = new THREE.Vector3();
 let camDist = 26, camDistT = 26;
 const PITCH = THREE.MathUtils.degToRad(55);
 let shake = 0;
@@ -418,13 +450,15 @@ const chatInput = document.getElementById('chatinput');
 addEventListener('keydown', (ev) => {
   audio.unlock();
   if (document.body.classList.contains('in-title')) return;
+  if (ev.key === 'Meta' || ev.key === 'Control') keys.clear(); // 押している間は keyup が届かないことがある
+  if (ev.defaultPrevented || isShortcut(ev)) return;
   if (ui?.modalOpen()) { if (ev.key === 'Escape') ui.closeModal(); return; }
-  // 地図内のボタンと素材の選択欄では、チャットや戦闘よりキーボード操作を優先。
-  if (ev.target.closest?.('#panel.show[data-kind="map"]')) {
-    if (['Tab', 'Enter', ' '].includes(ev.key)) return;
-    if (ev.target.tagName === 'SELECT' && ev.key !== 'Escape') return;
-  }
-  if (ev.target.tagName === 'INPUT') {
+  // ボタンや選択欄を選んでいるときは、チャットや戦闘より画面の操作を優先。
+  const onControl = ev.target.closest?.('button, a, select, [role="button"]');
+  if (onControl && (ev.key === 'Enter' || ev.key === ' ')) return;
+  if (ev.key === 'Tab' && (G.player?.dead || ui?.helpOpen() || ev.target.closest?.('#panel.show'))) return;
+  if (ev.target.tagName === 'SELECT' && ev.key !== 'Escape') return;
+  if (typing(ev)) {
     if (ev.target === chatInput && ev.key === 'Enter' && !ev.isComposing) {
       const m = chatInput.value.trim().slice(0, 80);
       chatInput.value = ''; chatInput.blur(); ui.chatMode(false);
@@ -433,12 +467,14 @@ addEventListener('keydown', (ev) => {
     return;
   }
   if (!G.player) return;
-  const k = ev.key.length === 1 ? ev.key.toLowerCase() : ev.key;
+  const k = keyOf(ev);
+  if (ui.helpOpen()) { if (k === 'Escape' || k === '?' || k === 'h') ui.toggleHelp(false); return; }
+  if (G.player.dead) return;
   keys.add(k);
   if (ev.repeat && k !== 'ArrowUp' && k !== 'ArrowDown' && k !== 'ArrowLeft' && k !== 'ArrowRight') return;
   const wasd = G.save.settings.keys === 'wasd';
   if (k === 'Enter') { ui.chatMode(true); ev.preventDefault(); return; }
-  if (k === 'Escape') { if (ui.helpOpen()) ui.toggleHelp(false); else if (ui.isPanelOpen()) ui.closePanel(); else G.player.target = null; return; }
+  if (k === 'Escape') { if (ui.isPanelOpen()) ui.closePanel(); else G.player.target = null; return; }
   if (k === 'Tab') { ev.preventDefault(); targetNearest(); return; }
   if (k === '?' || k === 'h') { ui.toggleHelp(); return; }
   if (!wasd) {
@@ -454,8 +490,12 @@ addEventListener('keydown', (ev) => {
   if (k === 'f') interactNearest();
   if (k === ' ') { G.player.moveTo = null; G.player.target = null; ev.preventDefault(); }
 });
-addEventListener('keyup', (ev) => keys.delete(ev.key.length === 1 ? ev.key.toLowerCase() : ev.key));
-addEventListener('blur', () => keys.clear());
+addEventListener('keyup', (ev) => { keys.delete(keyOf(ev)); if (ev.key === 'Meta') keys.clear(); });
+addEventListener('blur', () => { keys.clear(); pointers.clear(); pinchD = 0; mouseDown = false; });
+// マウスや指で押したボタンに選択を残さない（次のEnterやSpaceで、もう一度押してしまうため）
+document.addEventListener('click', (ev) => {
+  if (ev.detail > 0 && !document.body.classList.contains('in-title')) ev.target.closest?.('button')?.blur();
+});
 
 function targetNearest() {
   const p = G.player; if (!p) return;
@@ -509,7 +549,7 @@ let running = false;
 
 function frame(now) {
   requestAnimationFrame(frame);
-  const dt = Math.min(0.05, (now - last) / 1000);
+  const dt = Math.min(0.25, (now - last) / 1000);
   last = now;
   if (!running) return;
   tick(dt);
@@ -522,7 +562,9 @@ function tick(dt) {
     const g = groundPoint(false); if (g) { G.aim.x = g.x; G.aim.z = g.z; }
     G.hover = findHover();
     canvas.dataset.cur = (G.hover?.kind === 'enemy' || (G.hover?.kind === 'player' && pvp.canAttack(G.hover.obj.pid))) ? 'enemy' : G.hover ? 'use' : '';
-    updateGame(dt, input);
+    // 描画が重い端末でも遊ぶ速さが変わらないよう、長いコマは分けて進める
+    const parts = Math.max(1, Math.ceil(dt / 0.05));
+    for (let i = 0; i < parts && !G.warping; i++) updateGame(dt / parts, input);
     // 決闘の開始を最初の攻撃より先に全員へ届ける。
     const duel = pvp.duel;
     pvp.tick();
@@ -536,7 +578,8 @@ function tick(dt) {
   updateCamera(dt);
   if (G.world) {
     G.world.followSun(camFollow.x, camFollow.y, camFollow.z);
-    G.world.setView(camFollow.x, camFollow.y, camFollow.z, pxScale());
+    camera.updateMatrixWorld();
+    G.world.setView(camFollow.x, camFollow.y, camFollow.z, pxScale(), eye.set(camFollow.x, camFollow.y + 1.3, camFollow.z).applyMatrix4(camera.matrixWorldInverse));
   }
   render();
   ui.update(dt);
@@ -545,12 +588,35 @@ function tick(dt) {
 }
 let autosaveT = 10;
 addEventListener('beforeunload', () => { writeSave(); net.leave(); });
+// スマホでは beforeunload が来ないことがある
+addEventListener('pagehide', () => { writeSave(); net.leave(); });
+addEventListener('pageshow', (ev) => { if (ev.persisted && running && G.world) net.join(G.world.id); });
+
+// 同じセーブを2つのタブで進めると、あとから保存した方で上書きされてしまう。新しく開いた方だけで遊ぶ。
+const TAB_KEY = 'tenchokai_tab';
+const sharedTabs = params.has('test') || params.has('peerhost'); // 動作テストでは複数タブを使う
+function claimTab() {
+  if (sharedTabs) return;
+  try { localStorage.setItem(TAB_KEY, G.pid + ':' + Date.now()); } catch { /* 保存できない環境 */ }
+}
+addEventListener('storage', (ev) => {
+  if (sharedTabs || ev.key !== TAB_KEY || !running || !ev.newValue || ev.newValue.startsWith(G.pid + ':')) return;
+  writeSave(); lockSave();
+  running = false;
+  net.leave(); audio.setHidden(true);
+  fatal('別のタブで開きました', 'こちらで続けるときは、読みこみ直してください。');
+});
 
 // ---------------- 起動 ----------------
+function mapFailed(err) {
+  console.error(err);
+  running = false;
+  fatal('島をよみこめませんでした', '進み具合は残っています。通信を確かめて、読みこみ直してください。');
+}
 const api = {
-  loadMap: (id, opts) => loadMap(id, opts),
+  loadMap: (id, opts) => loadMap(id, opts).catch(mapFailed),
   setOnline: (on) => { net.enabled = on; if (G.world) net.join(G.world.id); if (!on) ui.status('オフライン'); },
-  applyQuality: (reload) => { applyQuality(); if (reload && G.world && G.player) loadMap(G.world.id, { via: 'stay' }); },
+  applyQuality: (reload) => { applyQuality(); if (reload && G.world && G.player) loadMap(G.world.id, { via: 'stay' }).catch(mapFailed); },
   targetNearest: () => targetNearest(),
   interact: () => interactNearest(),
   zoom: (d) => { camDistT = THREE.MathUtils.clamp(camDistT + d, 12, 46); },
@@ -576,7 +642,7 @@ async function boot() {
     return start({ name: params.get('name') || 'テスト', starter: Number(params.get('char') || 1), online: !params.has('offline') }, save && !params.has('fresh') ? save : null, true);
   }
   ui.hideLoading();
-  showTitle(save, (o) => start(o, save));
+  showTitle(save, (o) => start(o, save).catch(mapFailed));
 }
 async function start(o, save, instant) {
   audio.unlock();
@@ -591,12 +657,13 @@ async function start(o, save, instant) {
   applyQuality();
   audio.applySettings(G.save.settings);
   await loadMap(G.save.map, { via: 'load', instant: !!instant });
+  claimTab();
   running = true;
   ui.startGame();
   window.__G = G; // デバッグ用
 }
 requestAnimationFrame(frame);
-boot();
+boot().catch(mapFailed);
 
 // テスト用：描画ループを止めて1コマずつ進める
 window.__step = (n = 1, dt = 1 / 30) => { for (let i = 0; i < n; i++) tick(dt); };

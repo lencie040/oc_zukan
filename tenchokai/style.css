@@ -22,7 +22,7 @@
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: #cfe0ff; font-family: var(--font); color: var(--ink); -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; -webkit-font-smoothing: antialiased; }
-#view, #overlay { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+#view, #overlay { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; display: block; }
 #view { touch-action: none; cursor: default; transition: filter 1.2s ease; }
 #view[data-cur="enemy"] { cursor: crosshair; }
 #view[data-cur="use"] { cursor: pointer; }
@@ -220,7 +220,7 @@ body.touch .skill .k { display: none; }
 /* ログ・チャット */
 #logwrap { position: absolute; left: var(--sl); bottom: var(--sb); width: clamp(220px, calc(50vw - 270px), 380px); transition: opacity .6s; }
 #logwrap.quiet:not(:hover):not(.typing) { opacity: .5; }
-#log { max-height: 150px; overflow-y: auto; font-size: 12px; font-weight: 700; padding: 8px 10px; border-radius: 14px; background: linear-gradient(rgba(40, 28, 80, .32), rgba(40, 28, 80, .5)); scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .3) transparent; -webkit-mask-image: linear-gradient(transparent, #000 18px); mask-image: linear-gradient(transparent, #000 18px); }
+#log { line-break: strict; text-wrap: pretty; max-height: 150px; overflow-y: auto; font-size: 12px; font-weight: 700; padding: 8px 10px; border-radius: 14px; background: linear-gradient(rgba(40, 28, 80, .32), rgba(40, 28, 80, .5)); scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .3) transparent; -webkit-mask-image: linear-gradient(transparent, #000 18px); mask-image: linear-gradient(transparent, #000 18px); }
 .logline { text-shadow: 0 1px 2px rgba(0, 0, 0, .7); line-height: 1.45; animation: logIn .3s ease-out; }
 @keyframes logIn { from { opacity: 0; transform: translateX(-6px); } }
 .logline.chat { color: #fff; } .logline.chat b { color: #bff3df; margin-right: 6px; }
@@ -302,8 +302,19 @@ body.touch .skill .k { display: none; }
 .cost { display: inline-block; font-size: 11.5px; padding: 1px 7px; border-radius: 8px; margin: 2px 2px 0 0; font-weight: 700; }
 .cost.ok { background: #e3fbe9; color: #2f9a58; } .cost.ng { background: #ffe8ec; color: #d0344f; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); gap: 8px; margin-top: 10px; }
-.cell { background: linear-gradient(#fff, #f5f2ff); border: 2px solid #efe9ff; border-radius: 14px; padding: 8px 4px; text-align: center; display: flex; flex-direction: column; animation: pop .25s ease-out backwards; }
+.cell { position: relative; background: linear-gradient(#fff, var(--rk-bg, #f5f2ff)); border: 2px solid var(--rk-line, #efe9ff); border-radius: 14px; padding: 8px 4px; text-align: center; display: flex; flex-direction: column; animation: pop .25s ease-out backwards; }
 .cell span { font-size: 26px; } .cell b { font-size: 15px; } .cell small { font-size: 10.5px; color: var(--ink2); }
+.cell small { line-height: 1.25; overflow-wrap: anywhere; }
+.cell:hover { transform: translateY(-2px); box-shadow: 0 5px 12px rgba(60, 40, 140, .14); }
+.cell { transition: transform .14s, box-shadow .14s; }
+/* 素材ランクの札：E 灰むらさき → D みどり → C 青 → B むらさき → A 金 */
+.rk { display: inline-block; min-width: 18px; padding: 0 5px; margin-right: 5px; border-radius: 6px; font-style: normal; font-weight: 900; font-size: 11px; line-height: 17px; text-align: center; vertical-align: 1px; color: #fff; background: #857da8; }
+.rkD { background: #23815a; } .rkC { background: #2f6fc4; } .rkB { background: #8a4bd0; }
+.rkA { background: linear-gradient(#ffe08a, #ffbf3d); color: #6b4a00; box-shadow: 0 0 0 1px #d99a2255; }
+.cell > .rk { position: absolute; left: 5px; top: 5px; margin: 0; }
+.cD { --rk-bg: #eafaf1; --rk-line: #c5ecd7; } .cC { --rk-bg: #eaf3ff; --rk-line: #c4dcfb; }
+.cB { --rk-bg: #f6ecff; --rk-line: #dfc5fa; } .cA { --rk-bg: #fff4d3; --rk-line: #ffd978; }
+.chip .rk { margin: 0 2px 0 4px; font-size: 10px; line-height: 15px; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip { background: #f5f2ff; border-radius: 999px; padding: 2px 10px; font-weight: 800; font-size: 12.5px; }
 .badge { display: inline-block; background: linear-gradient(#ffe08a, #ffc84a); color: #6b4a00; font-weight: 900; padding: 4px 12px; border-radius: 999px; font-size: 12px; box-shadow: 0 2px 0 #e0a830; }
@@ -354,7 +365,7 @@ input[type="range"]::-moz-range-thumb { width: 18px; height: 18px; border-radius
 /* ヘルプ */
 #help, #modal { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(40, 28, 80, .35); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); z-index: 12; opacity: 0; visibility: hidden; transition: opacity .2s, visibility 0s .2s; padding: 16px; }
 #help.show, #modal.show { opacity: 1; visibility: visible; transition: opacity .2s; }
-.hbox, .mbox { width: min(620px, 100%); max-height: calc(100vh - 32px); overflow: auto; background: #fff; border-radius: 24px; box-shadow: 0 20px 60px rgba(40, 20, 100, .35); transform: translateY(14px) scale(.97); transition: transform .3s var(--ease-back); }
+.hbox, .mbox { width: min(620px, 100%); max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); overflow: auto; background: #fff; border-radius: 24px; box-shadow: 0 20px 60px rgba(40, 20, 100, .35); transform: translateY(14px) scale(.97); transition: transform .3s var(--ease-back); }
 #help.show .hbox, #modal.show .mbox { transform: none; }
 .hhead { display: flex; justify-content: space-between; align-items: center; padding: 14px 16px 12px 20px; background: linear-gradient(90deg, #e8f1ff, #ffe6f3); font-size: 18px; position: sticky; top: 0; }
 .hhead b { font-weight: 900; }
@@ -522,6 +533,10 @@ input[type="range"]::-moz-range-thumb { width: 18px; height: 18px; border-radius
 .lbar { width: 220px; height: 10px; border-radius: 6px; background: rgba(255, 255, 255, .7); overflow: hidden; box-shadow: inset 0 1px 3px rgba(60, 40, 140, .2); margin-top: 8px; }
 .lbar i { display: block; height: 100%; width: 8%; background: linear-gradient(90deg, #ffb3d6, #a8ccff); border-radius: 6px; transition: width .3s; }
 .lbox span { font-size: 12.5px; font-weight: 800; color: var(--ink2); }
+
+.failed .lbox { max-width: min(420px, calc(100vw - 40px)); gap: 14px; }
+.failed .lbox b { font-size: 24px; color: var(--ink); -webkit-text-stroke: 0; text-shadow: none; animation: none; }
+.failed .lbox span { font-size: 14px; line-height: 1.7; }
 
 /* 動きをへらす */
 body.rm *, body.rm *::before, body.rm *::after { animation-duration: .001s !important; animation-iteration-count: 1 !important; transition-duration: .001s !important; }

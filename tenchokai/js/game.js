@@ -18,8 +18,11 @@ import { rollRank, materialId, payment, usableCount } from './ranks.js';
 import { mealOf } from './life.js';
 import { specialAttack, turnHand } from './bosses.js';
 import { audio } from './audio.js';
+import { MAX_LV, normalizeSave } from './save.js';
+import { remember, recall, prune } from './respite.js';
+import { cleanState, cleanCast, cleanEnemy } from './guard.js';
 
-export const MAX_LV = 30;
+export { MAX_LV };
 export const SIGHT_RADIUS = 2.85;
 const SAVE_KEY = 'tenchokai_save_v1';
 
@@ -39,6 +42,7 @@ export const G = {
   shake: () => {}, flash: () => {},
 };
 bindFx(G);
+const NODE_REST = 50; // 採りつくした素材が戻るまでの秒数
 
 // ---------------------------------------------------------------------
 //  セーブ
@@ -62,24 +66,45 @@ export function newSave(name, starterId, settings) {
   };
 }
 export function loadSave() {
-  const s = storage.get(SAVE_KEY, null);
-  if (!s) return null;
-  for (const c of CHARACTERS) if (!s.chars[c.id]) s.chars[c.id] = { owned: false, lv: 1, exp: 0, stars: 0, kit: {} };
-  if (!MAPS[s.map]) s.map = START_MAP;
-  const old = s.settings || {};
-  s.settings = { ...defaultSettings(), ...old };
-  if (!old.gfx) s.settings.gfx = (old.quality ?? 1) >= 1 ? (G.defaultGfx || 'high') : 'low';
-  // 前のバージョンから遊んでいる人には、チュートリアルを最初から出さない
-  if (!s.tut) s.tut = { move: 1, warp: 1, kill: 1, cast: 1, gather: 1, craft: 1 };
+  const s = normalizeSave(storage.get(SAVE_KEY, null), defaultSettings());
+  if (s) s.rest = prune(s.rest);
   return s;
 }
+// データを消したあとや、別のタブに引きついだあとは、古い内容で上書きしない
+let saveLocked = false, saveFailed = false;
+export function lockSave() { saveLocked = true; }
 export function writeSave() {
   const s = G.save, p = G.player;
-  if (!s) return;
-  if (p && G.world && !p.dead) { s.map = G.world.id; s.x = p.x; s.z = p.z; }
-  storage.set(SAVE_KEY, s);
+  if (!s || saveLocked) return;
+  if (p && G.world && !p.dead) { s.map = G.world.id; s.x = p.x; s.z = p.z; s.hp = +(p.hp / p.st.maxHp).toFixed(3); }
+  if (!G.loadingMap) rememberWorld();
+  const ok = storage.set(SAVE_KEY, s);
+  if (!ok && !saveFailed) G.ui?.toast('このブラウザでは進み具合を保存できません（プライベートモードや容量を確認してください）', 'danger');
+  saveFailed = !ok;
 }
-export function resetSave() { storage.del(SAVE_KEY); }
+export function resetSave() { lockSave(); storage.del(SAVE_KEY); }
+
+// たおした敵と採りつくした素材の「お休み」を、マップごとに覚えておく・思い出す
+export function rememberWorld() {
+  if (!G.world || !G.save) return;
+  remember(G.save.rest ??= {}, G.world.id, {
+    enemies: G.enemies.values(), nodes: G.world.nodes, left: (n) => (n.respawnAt ? n.respawnAt - G.t : NODE_REST),
+  });
+}
+export function restoreWorld() {
+  const { foes, nodes } = recall(G.save.rest, G.world.id);
+  for (const [id, wait] of foes) {
+    const e = G.enemies.get(id);
+    if (!e) continue;
+    e.dead = true; e.hp = 0; e.dieT = 0; e.respawnT = Math.min(wait, e.respawn); e.bb.root.visible = false;
+  }
+  for (const [id, { charges, wait }] of nodes) {
+    const n = G.world.nodes[id];
+    if (!n) continue;
+    n.charges = clamp(charges, 0, n.max);
+    n.respawnAt = n.charges ? 0 : G.t + Math.min(wait, NODE_REST);
+  }
+}
 
 // ---------------------------------------------------------------------
 //  キャラのステータス（スプシの値 → ゲームの性能）
@@ -183,6 +208,12 @@ export function makeBillboard(tex, height, aspect, ringColor) {
   };
 }
 
+// テクスチャと板の形は共有なので、素材だけ片づける
+function dropBillboard(b) {
+  G.scene.remove(b.root);
+  b.root.traverse((o) => o.material?.dispose());
+}
+
 const easeOutBack = (k) => { const c = 1.9; return 1 + (c + 1) * Math.pow(k - 1, 3) + c * Math.pow(k - 1, 2); };
 function animateBillboard(b, dt, moving, t, speed = 1) {
   b.hurt = Math.max(0, b.hurt - dt * 3);
@@ -260,7 +291,7 @@ export function createPlayer(x, z) {
 export function refreshPlayerChar() {
   const p = G.player; if (!p) return;
   const keep = { x: p.x, z: p.z, hpFrac: p.hp / p.st.maxHp };
-  G.scene.remove(p.bb.root);
+  dropBillboard(p.bb);
   createPlayer(keep.x, keep.z);
   G.player.hp = Math.round(G.player.st.maxHp * clamp(keep.hpFrac, 0.05, 1));
 }
@@ -746,7 +777,7 @@ function healPlayer(v, show) {
 // 敵の攻撃が自分に当たった
 export function damagePlayer(power, els, src) {
   const p = G.player;
-  if (!p || p.dead || G.warping) return;
+  if (!p || p.dead || G.warping || !(power >= 0)) return 0;
   // 浮黄身だけではスロー・吹き飛ばし・対人戦のスタンや暗闇を防げない。
   if (els?.includes('氷') && src !== 'self') p.buffs.slow = { t: 1.2, mul: 0.25 };
   if (p.buffs.float?.t > 0) {
@@ -785,7 +816,8 @@ function playerDown(opponent) {
     G.ui.log('復活予約で立ち上がった！', '#ffd36e');
     return;
   }
-  p.hp = 0; p.dead = true; p.target = null; p.moveTo = null; p.channel = null;
+  p.hp = 0; p.dead = true; p.target = null; p.moveTo = null; p.channel = null; p.gatherNode = null; p.interact = null;
+  p.gust = null; p.leap = null; p.queue = []; p.bb.hop = 0;
   p.bb.mat.opacity = 0.85; p.bb.down = 0.001;
   poof(p.x, p.y + 0.3, p.z, '#ffffff', 6, 1.4);
   G.shake(0.6);
@@ -800,9 +832,11 @@ function playerDown(opponent) {
       const n = Math.floor(bag[k] / 2);
       if (n > 0) { bag[k] -= n; parts.push(`${ITEMS[k].name}×${n}`); }
     }
-    if (parts.length) lost = '赤ゾーンで倒れたので、バッグの素材を半分落とした… ' + parts.join(' ');
+    if (parts.length) lost = '赤ゾーンで倒れたので、バッグの素材を半分落とした… ' + parts.join('、');
   }
-  if (opponent) writeSave();
+  // 倒れた時点で保存する。ここで読みこみ直しても、町から・失った素材はそのまま。
+  G.save.map = TOWNS[G.world.def.country] || START_MAP; G.save.x = 0; G.save.z = 8; G.save.hp = 1;
+  writeSave();
   G.ui.showDeath(opponent ? ('PvP　' + opponent + ' に敗北。' + lost) : lost);
   if (lost) G.ui.log(lost, '#ff6b81');
 }
@@ -818,6 +852,7 @@ export function revivePlayer() {
 export function usePotion() {
   const p = G.player; if (!p || p.dead) return;
   if (p.cds.potion > 0) return;
+  if (p.hp >= p.st.maxHp - 0.5) { G.ui.toast('HPは満タンです'); G.ui.slotFail?.('potion'); return; }
   const bag = G.save.bag;
   const id = (bag.potion2 > 0 && p.hp / p.st.maxHp < 0.45) ? 'potion2' : bag.potion > 0 ? 'potion' : bag.potion2 > 0 ? 'potion2' : null;
   if (!id) { G.ui.toast('回復薬がない（町の工房で作れます・ショップでも買えます）', 'warn'); G.ui.slotFail?.('potion'); audio.sfx('error'); return; }
@@ -1133,7 +1168,12 @@ function simulateEnemies(dt) {
     let tgt = e.target ? players.find((q) => q.pid === e.target) : null;
     if (e.state === 'return') {
       if (e.boss && (e.phase || e.weakened || e.windup || G.enemies.has(coreId(e)))) resetBoss(e);
-      if (moveEnemyToward(e, e.sx, e.sz, dt, 1.6) < 1) { e.state = 'idle'; e.hp = e.maxHp; e.contrib.clear(); }
+      // 帰り道では回復する。岩などに引っかかったら、少し待ってから持ち場へ戻す。
+      e.hp = Math.min(e.maxHp, e.hp + e.maxHp * 0.25 * dt);
+      e.returnT = (e.returnT || 0) + dt;
+      const home = moveEnemyToward(e, e.sx, e.sz, dt, 1.6) < 1;
+      if (!home && e.returnT > 12) { e.x = e.sx; e.z = e.sz; e.bb.pop = 1; }
+      if (home || e.returnT > 12) { e.returnT = 0; e.state = 'idle'; e.hp = e.maxHp; e.contrib.clear(); }
       continue;
     }
     if (!tgt) {
@@ -1201,9 +1241,7 @@ const coreId = boss => boss.id + ':core';
 function removeEnemy(e) {
   if (G.player?.target === e) G.player.target = null;
   G.scene.remove(e.bb.root);
-  // Spriteの共有ジオメトリとテクスチャはほかの敵も使用する。
-  e.bb.mat.dispose();
-  e.bb.shadow.material.dispose();
+  dropBillboard(e.bb);
   G.enemies.delete(e.id);
 }
 
@@ -1214,6 +1252,12 @@ function resetBoss(e) {
   e.bb.hop = 0;
   const core = G.enemies.get(coreId(e));
   if (core) removeEnemy(core);
+  // 呼ばれた手下も一緒に帰る（ボスだけ仕切り直して手下が増えつづけるのを防ぐ）
+  for (const o of G.enemies.values()) {
+    if (!o.summoned || o.dead || !o.id.startsWith(e.id + ':s')) continue;
+    poof(o.x, o.y + 0.4, o.z, '#ffffff', 5, 1.1);
+    removeEnemy(o);
+  }
   for (const tg of G.telegraphs) if (tg.owner === e) tg.cancelled = true;
 }
 
@@ -1391,7 +1435,8 @@ function updateTelegraphs(dt) {
       u.uProg.value = k; u.uTime.value = G.save?.settings.reduceMotion ? 0 : G.t;
     }
     const e = tg.owner;
-    const cancelled = tg.cancelled || (e?.boss && (e.dead || e.state === 'return' || G.enemies.get(e.id) !== e));
+    // 予告を出した敵がたおれたら、その攻撃も消える
+    const cancelled = tg.cancelled || (e && (e.dead || (e.boss && e.state === 'return') || G.enemies.get(e.id) !== e));
     if (!cancelled) {
       if (tg.move === 'dive') {
         const k = clamp(1 - tg.t / tg.max, 0, 1);
@@ -1426,7 +1471,7 @@ function updateTelegraphs(dt) {
 
 // ホスト側：敵にダメージを入れる
 export function applyEnemyDamage(e, v, fx, pid) {
-  if (!e || e.dead) return;
+  if (!e || e.dead || !(v >= 0)) return;
   e.hp -= v;
   e.hpShowT = 5;
   if (pid) e.contrib.add(pid);
@@ -1435,7 +1480,7 @@ export function applyEnemyDamage(e, v, fx, pid) {
   if (fx?.slow) e.slowT = 1.5;
   if (fx?.stun) e.stunT = Math.max(e.stunT, e.boss ? fx.stun * 0.5 : fx.stun);
   if (fx?.burn) { e.burnT = 3; e.burn = fx.burn; }
-  if (e.type !== 'jadeCore' && !e.target && pid) { e.target = pid; e.state = 'chase'; }
+  if (e.type !== 'jadeCore' && !e.target && pid && e.state !== 'return') { e.target = pid; e.state = 'chase'; }
   if (e.hp <= 0) {
     e.hp = 0;
     const ev = { t: 'kill', e: e.id, by: [...e.contrib], type: e.type, lv: e.lv, x: e.x, z: e.z };
@@ -1520,7 +1565,7 @@ export function onEnemyKilled(ev) {
 }
 
 // 敵の見た目をもとにもどす（復活・再出現のとき）
-function resetEnemyLook(e) {
+export function resetEnemyLook(e) {
   const b = e.bb;
   b.root.visible = true; b.mat.opacity = 1; b.shadow.material.opacity = 1;
   b.sprite.position.set(0, 0, 0); b.mat.rotation = 0; b.flash = 0; b.hurt = 0; b.charge = 0;
@@ -1601,33 +1646,42 @@ function finishGather(p, n) {
   G.ui.tut?.('gather');
   G.ui.log(`${it.name} を ${amt}個 採取した`, '#bff3df', it.icon);
   if (G.net.authority) applyGather(n.id);
-  else { n.charges--; G.net.toHost({ t: 'gather', n: n.id }); }
+  else { setNode(n.id, n.charges - 1); G.net.toHost({ t: 'gather', n: n.id }); }
   // まだ残っていたら続けて採取
   if (n.charges > 0) p.gatherNode = n;
 }
+// 残り回数を入れる。0になったら戻る時刻も決めておく（ホストを引きついだときにも使う）
+export function setNode(id, charges) {
+  const n = Number.isInteger(id) ? G.world.nodes[id] : null;
+  if (!n || !Number.isFinite(charges)) return;
+  n.charges = clamp(Math.floor(charges), 0, n.max);
+  if (n.charges > 0) n.respawnAt = 0;
+  else n.respawnAt ||= G.t + NODE_REST;
+}
 export function applyGather(id) {
-  const n = G.world.nodes[id];
+  const n = Number.isInteger(id) ? G.world.nodes[id] : null;
   if (!n || n.charges <= 0) return;
-  n.charges--;
-  if (n.charges <= 0) n.respawnAt = G.t + 50;
+  setNode(id, n.charges - 1);
   G.net.broadcast({ t: 'node', n: id, c: n.charges });
 }
 function updateNodes() {
   if (!G.net.authority) return;
   for (const n of G.world.nodes) {
-    if (n.charges <= 0 && n.respawnAt && G.t > n.respawnAt) { n.charges = n.max; n.respawnAt = 0; G.net.broadcast({ t: 'node', n: n.id, c: n.charges }); }
+    if (n.charges <= 0 && n.respawnAt && G.t > n.respawnAt) { setNode(n.id, n.max); G.net.broadcast({ t: 'node', n: n.id, c: n.charges }); }
   }
 }
 
 // ---------------------------------------------------------------------
 //  他のプレイヤー
 // ---------------------------------------------------------------------
-export function upsertRemote(s) {
-  if (s.pid === G.pid) return;
+const MAX_REMOTES = 40;
+export function upsertRemote(raw) {
+  const s = cleanState(raw);
+  if (!s || s.pid === G.pid || (!G.remotes.has(s.pid) && G.remotes.size >= MAX_REMOTES)) return;
   let r = G.remotes.get(s.pid);
   const ch = charById(s.c) || CHARACTERS[0];
   if (!r || r.c !== s.c) {
-    if (r) G.scene.remove(r.bb.root);
+    if (r) dropBillboard(r.bb);
     const tx = G.charTex.get(ch.id);
     const bb = makeBillboard(tx.tex, ch.height || 2.6, tx.aspect, '#5fd38a');
     G.scene.add(bb.root);
@@ -1650,7 +1704,7 @@ export function upsertRemote(s) {
 export function removeRemote(pid, quiet) {
   const r = G.remotes.get(pid);
   if (!r) return;
-  G.scene.remove(r.bb.root);
+  dropBillboard(r.bb);
   G.remotes.delete(pid);
   G.pvp?.room?.leave(pid);
   if (G.player?.target?.pid === pid) G.player.target = null;
@@ -1676,7 +1730,10 @@ function updateRemotes(dt) {
 }
 
 // 他の人のスキル（見た目だけ。フィールドは自分にも効く）
-export function remoteCast(c) {
+export function remoteCast(raw) {
+  const c = cleanCast(raw);
+  if (!c) return;
+  c.from = raw.from;
   const r = G.remotes.get(c.from);
   if (r) { r.bb.lunge = 1; if (Math.abs(c.dx || 0) > 0.1) r.bb.face = c.dx > 0 ? 1 : -1; }
   switch (c.k) {
@@ -1707,14 +1764,16 @@ function emitCast(c) {
 //  ネットワーク用のスナップショット
 // ---------------------------------------------------------------------
 export function enemySnapshotFull(e) {
-  return { id: e.id, type: e.type, lv: e.lv, x: +e.x.toFixed(2), z: +e.z.toFixed(2), sx: e.sx, sz: e.sz, hp: Math.round(e.hp), dead: e.dead, blindT: e.blindT, summoned: e.summoned, respawn: e.respawn, weakened: e.weakened, phase: e.phase };
+  return { id: e.id, type: e.type, lv: e.lv, x: +e.x.toFixed(2), z: +e.z.toFixed(2), sx: e.sx, sz: e.sz, hp: Math.round(e.hp), dead: e.dead, blindT: e.blindT, summoned: e.summoned, respawn: e.respawn, respawnT: e.dead ? +e.respawnT.toFixed(1) : 0, weakened: e.weakened, phase: e.phase };
 }
 export function enemySnapshots() {
   const out = [];
   for (const e of G.enemies.values()) out.push([e.id, +e.x.toFixed(2), +e.z.toFixed(2), Math.round(e.hp), e.dead ? 1 : 0, e.stunT > 0 ? 1 : 0, e.bb.face, +e.blindT.toFixed(2), ...(e.boss ? [e.phase, !!e.weakened, e.state === 'return'] : [])]);
   return out;
 }
-export function applyEnemySnapshots(list) {
+export function applyEnemySnapshots(rows) {
+  if (!Array.isArray(rows)) return;
+  const list = rows.filter((r) => Array.isArray(r) && typeof r[0] === 'string' && [r[1], r[2], r[3]].every(Number.isFinite));
   const ids = new Set(list.map((r) => r[0]));
   for (const [id, e] of G.enemies) if (!ids.has(id)) removeEnemy(e);
   for (const [id, x, z, hp, dead, stun, face, blindT = 0, phase, weakened, returning] of list) {
@@ -1726,18 +1785,30 @@ export function applyEnemySnapshots(list) {
       e.phase = phase || 0; e.weakened = !!weakened;
       e.state = returning ? 'return' : 'idle';
     }
-    if (!e.dead && dead) { e.dead = true; e.dieT = 0.6; }
+    if (!e.dead && dead) { e.dead = true; e.dieT = 0.6; e.respawnT = e.respawn; }
     if (e.dead && !dead) { e.dead = false; e.x = x; e.z = z; resetEnemyLook(e); }
     if (hp < e.hp - 0.5) e.hpShowT = 4;
     e.hp = hp; e.stunned = !!stun; e.blindT = blindT; e.bb.face = face;
   }
 }
-export function replaceEnemies(list) {
+// ホストから届いた「敵があらわれた」
+export function applySpawn(raw) {
+  const s = cleanEnemy(raw);
+  if (!s) return;
+  const e = G.enemies.get(s.id) || createEnemy(s);
+  if (e.type !== s.type) return;
+  e.dead = false; e.hp = s.hp; e.x = e.tx = s.x; e.z = e.tz = s.z; e.stunned = false; e.blindT = 0; e.dieT = 0; e.respawnT = 0;
+  resetEnemyLook(e);
+}
+export function replaceEnemies(rows) {
+  if (!Array.isArray(rows)) return;
   clearEnemies();
-  for (const s of list) {
+  for (const raw of rows.slice(0, 200)) {
+    const s = cleanEnemy(raw);
+    if (!s) continue;
     const e = createEnemy({ id: s.id, type: s.type, x: s.x, z: s.z, lv: s.lv, summoned: s.summoned, respawn: s.respawn });
     e.phase = s.phase || 0; e.weakened = !!s.weakened;
-    e.sx = s.sx; e.sz = s.sz; e.hp = s.hp; e.dead = s.dead; e.blindT = s.blindT || 0;
+    e.sx = s.sx; e.sz = s.sz; e.hp = s.hp; e.dead = s.dead; e.blindT = s.blindT; e.respawnT = s.dead ? s.respawnT || s.respawn : 0;
     if (e.dead) e.bb.root.visible = false;
   }
 }
@@ -1755,6 +1826,7 @@ function updateEnemyVisuals(dt) {
     e.windup = Math.max(0, (e.windup || 0) - dt);
     e.hpShowT = Math.max(0, e.hpShowT - dt);
     if (e.dead) {
+      if (!auth) e.respawnT = Math.max(0, e.respawnT - dt);
       if (e.dieT > 0) {
         // やられた：白く光って、ぺしゃんとつぶれながら消える
         e.dieT -= dt;
@@ -1798,9 +1870,8 @@ export function updateGame(dt, input) {
 }
 
 export function clearTransient() {
-  for (const pr of G.projectiles) { G.scene.remove(pr.obj); if (pr.tg) G.scene.remove(pr.tg); }
-  for (const f of G.effects) G.scene.remove(f.obj);
-  for (const f of G.fields) G.scene.remove(f.obj);
+  for (const pr of G.projectiles) removeProjectile(pr);
+  for (const f of [...G.effects, ...G.fields]) { G.scene.remove(f.obj); disposeObj(f.obj); }
   for (const t of G.telegraphs) if (t.obj) { G.scene.remove(t.obj); disposeObj(t.obj); }
   G.projectiles = []; G.effects = []; G.fields = []; G.telegraphs = []; G.floaters = [];
 }

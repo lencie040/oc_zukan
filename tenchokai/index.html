@@ -5,12 +5,20 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#6a5fbf">
 <title>天鳥界オンライン | オリキャラ図鑑</title>
+<meta name="description" content="空に浮かぶ島々を、オリキャラたちと冒険するブラウザゲーム。採取・釣り・料理・ダンジョンのボス戦を、ひとりでも友達とでも遊べます。">
+<meta property="og:title" content="天鳥界オンライン">
+<meta property="og:description" content="空に浮かぶ島々を、オリキャラたちと冒険するブラウザゲーム。">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://lencie040.github.io/oc_zukan/tenchokai/">
+<meta property="og:image" content="https://lencie040.github.io/oc_zukan/%E5%A4%A9%E9%B3%A5%E7%95%8C/0001.png">
+<meta name="twitter:card" content="summary">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%236a5fbf'/%3E%3Cpath d='M32 9l6 16 17 1-13 11 4 17-14-9-14 9 4-17L9 26l17-1z' fill='%23ffd36e'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;700;800;900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="atlas.css">
-<script src="lib/peerjs.min.js"></script>
+<script src="lib/peerjs.min.js" defer></script>
 </head>
 <body class="in-title">
 <canvas id="view" aria-label="ゲーム画面"></canvas>
@@ -161,6 +169,7 @@
   </div>
 </div>
 
-<script type="module" src="js/main.js"></script>
+<noscript><p style="position:fixed;inset:0;z-index:99;display:grid;place-items:center;background:#a8ccff">遊ぶには JavaScript をオンにしてください。</p></noscript>
+<script type="module" src="js/main.js" onerror="document.querySelector('#loading span').textContent='よみこめませんでした。通信を確かめて、ページを開き直してください。'"></script>
 </body>
 </html>

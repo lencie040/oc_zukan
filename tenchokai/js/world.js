@@ -24,13 +24,36 @@ function toonGradient() {
 }
 export function toon(color, extra = {}) {
   const { flatShading, ...rest } = extra; // トゥーンは面ごとの法線のジオメトリで角ばった見た目になる
-  return new THREE.MeshToonMaterial({ color, gradientMap: toonGradient(), ...rest });
+  const mat = new THREE.MeshToonMaterial({ color, gradientMap: toonGradient(), ...rest });
+  mat.onBeforeCompile = seeThrough;
+  mat.customProgramCacheKey = () => 'see';
+  return mat;
+}
+
+// 木や建物がキャラの手前に来たら、キャラのまわりだけ網目状に透かす。eye はカメラから見たキャラの位置。
+const eyeU = { value: new THREE.Vector3(0, 0, 1) };
+function seeThrough(sh) {
+  sh.uniforms.uEye = eyeU;
+  sh.fragmentShader = `uniform vec3 uEye;
+    float veil4(vec2 p) {
+      vec2 a = mod(floor(p), 4.0), b = mod(a, 2.0), c = floor(a * 0.5);
+      return (4.0 * mod(b.x * 2.0 + b.y * 3.0, 4.0) + mod(c.x * 2.0 + c.y * 3.0, 4.0) + 0.5) / 16.0;
+    }
+  ` + sh.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+    float ahead = -vViewPosition.z - uEye.z;
+    if (uEye.z < 0.0 && ahead > 1.2) {
+      vec2 off = -vViewPosition.xy * (uEye.z / -vViewPosition.z) - uEye.xy;
+      float show = max(smoothstep(1.7, 3.1, length(off * vec2(1.0, 0.85))), 1.0 - smoothstep(1.2, 2.2, ahead));
+      if (max(show, 0.14) < veil4(gl_FragCoord.xy)) discard;
+    }`);
 }
 
 // 風でゆれる（木・草）。インスタンスの位置で少しずつずらして、全部が同じ動きにならないように
 const windU = { value: 0 };
 function addSway(mat, amp, start) {
+  const before = mat.onBeforeCompile, key = mat.customProgramCacheKey();
   mat.onBeforeCompile = (sh) => {
+    before(sh);
     sh.uniforms.uWind = windU;
     sh.vertexShader = 'uniform float uWind;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       #ifdef USE_INSTANCING
@@ -42,7 +65,44 @@ function addSway(mat, amp, start) {
       transformed.x += sin(uWind * 1.7 + wp.x * 0.21 + wp.y * 0.13) * ${amp.toFixed(3)} * sw;
       transformed.z += cos(uWind * 1.3 + wp.x * 0.17 - wp.y * 0.11) * ${(amp * 0.6).toFixed(3)} * sw;`);
   };
-  mat.customProgramCacheKey = () => `sway${amp}_${start}`;
+  mat.customProgramCacheKey = () => `sway${amp}_${start}|${key}`;
+  return mat;
+}
+
+// 雲の影：地面と草の上を、うすい影がゆっくり流れていく
+function skyShade() {
+  const tex = canvasTexture('skyshade', 256, 256, (g, w) => {
+    const rnd = mulberry32(23);
+    g.fillStyle = '#000'; g.fillRect(0, 0, w, w);
+    for (let i = 0; i < 15; i++) {
+      const x = rnd() * w, y = rnd() * w, r = 22 + rnd() * 34;
+      for (const ox of [0, w, -w]) for (const oy of [0, w, -w]) {
+        const gr = g.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, r);
+        gr.addColorStop(0, '#ffffffb0'); gr.addColorStop(0.55, '#ffffff66'); gr.addColorStop(1, '#ffffff00');
+        g.fillStyle = gr; g.fillRect(x + ox - r, y + oy - r, r * 2, r * 2);
+      }
+    }
+  });
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+function addCloudShade(mat) {
+  const before = mat.onBeforeCompile, key = mat.customProgramCacheKey();
+  mat.onBeforeCompile = (sh) => {
+    before(sh);
+    sh.uniforms.uSky = { value: skyShade() };
+    sh.uniforms.uDrift = windU;
+    sh.vertexShader = 'varying vec2 vSky;\n' + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+      vec4 skyAt = vec4(transformed, 1.0);
+      #ifdef USE_INSTANCING
+        skyAt = instanceMatrix * skyAt;
+      #endif
+      vSky = (modelMatrix * skyAt).xz;`);
+    sh.fragmentShader = 'uniform sampler2D uSky; uniform float uDrift; varying vec2 vSky;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      float shade = smoothstep(0.16, 0.62, texture2D(uSky, vSky * 0.0078 + uDrift * vec2(0.0062, 0.0034)).r);
+      diffuseColor.rgb *= mix(vec3(1.0), vec3(0.77, 0.83, 0.94), shade * 0.72);`);
+  };
+  mat.customProgramCacheKey = () => 'sky|' + key;
   return mat;
 }
 const shadowed = (o, cast = true, receive = true) => { o.castShadow = cast; o.receiveShadow = receive; return o; };
@@ -50,20 +110,53 @@ const shadowed = (o, cast = true, receive = true) => { o.castShadow = cast; o.re
 // 複数のジオメトリを1つにまとめる（頂点カラー付き）
 function merge(parts) {
   const pos = [], nor = [], col = [];
-  for (const { geo, color, matrix } of parts) {
+  // soft: 葉のかたまり。丸い法線を中心 [x,y,z] から外向きに寄せて、全体で1つのふんわりした陰にする
+  // tint: 高さ y → 明るさ。葉の下を暗く、上を明るくする
+  for (const { geo, color, matrix, soft, tint } of parts) {
     const g = geo.index ? geo.toNonIndexed() : geo.clone();
     if (matrix) g.applyMatrix4(matrix);
-    g.computeVertexNormals();
+    if (!soft) g.computeVertexNormals();
     const c = new THREE.Color(color);
     const p = g.attributes.position.array, n = g.attributes.normal.array;
-    for (let i = 0; i < p.length; i++) { pos.push(p[i]); nor.push(n[i]); }
-    for (let i = 0; i < p.length / 3; i++) col.push(c.r, c.g, c.b);
+    for (let i = 0; i < p.length; i += 3) {
+      pos.push(p[i], p[i + 1], p[i + 2]);
+      if (soft) {
+        const v = [0, 1, 2].map((k) => p[i + k] - soft[k]), l = Math.hypot(...v) || 1;
+        const m = v.map((d, k) => d / l * 0.36 + n[i + k] * 0.64), s = Math.hypot(...m) || 1;
+        nor.push(m[0] / s, m[1] / s, m[2] / s);
+      } else nor.push(n[i], n[i + 1], n[i + 2]);
+      const t = tint ? tint(p[i + 1], p[i], p[i + 2]) : 1;
+      col.push(c.r * t, c.g * t, c.b * t);
+    }
   }
   const out = new THREE.BufferGeometry();
   out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
   out.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   return out;
+}
+// 葉のかたまり：ふちが少しもこもこした球
+function leafBall(detail) {
+  const g = new THREE.IcosahedronGeometry(1, detail), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    const k = 1 + 0.055 * Math.sin(x * 5.3 + y * 3.1) * Math.sin(z * 4.7 - y * 5.9 + 1.3) + 0.04 * Math.sin(x * 8.1 - z * 6.7);
+    p.setXYZ(i, x * k, y * k, z * k);
+  }
+  return g;
+}
+// balls: [x, y, z, 大きさ, たての比, 色]。まとめて1本分の葉にする
+function canopy(balls, detail, low, high, dark = 0.7) {
+  const mid = [0, (low + high) / 2 - (high - low) * 0.12, 0], ball = leafBall(detail);
+  return balls.map(([x, y, z, s, k = 0.9, color = '#ffffff'], own) => ({
+    geo: ball, color, matrix: M(x, y, z, s, s * k, s, x * 7 + z * 3), soft: mid,
+    tint: (vy, vx, vz) => {
+      // かたまり同士の境目は、少し暗くして葉の重なりを見せる
+      let gap = 1;
+      balls.forEach(([bx, by, bz, bs, bk = 0.9], i) => { if (i !== own) gap = Math.min(gap, Math.hypot(vx - bx, (vy - by) / bk, vz - bz) / bs - 1); });
+      return (dark + (1.08 - dark) * smooth(low, high, vy)) * (0.74 + 0.26 * smooth(-0.02, 0.3, gap));
+    },
+  }));
 }
 const M = (x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1, ry = 0) => new THREE.Matrix4().compose(
   new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ry, 0)), new THREE.Vector3(sx, sy, sz));
@@ -525,6 +618,8 @@ export function buildWorld(mapId, quality = 1, opts = {}) {
   topGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   const topMat = new THREE.MeshLambertMaterial({ vertexColors: true, map: soilTexture() });
   if (def.town) paving(topMat,topGeo,roads);
+  const cloudy = !th.dark && quality > .5 && !opts.reduceMotion;
+  if (cloudy) addCloudShade(topMat);
   const top = new THREE.Mesh(topGeo, topMat); top.name = 'ground';
   top.receiveShadow = true;
   group.add(top); disposables.push(topGeo, topMat);
@@ -594,8 +689,10 @@ export function buildWorld(mapId, quality = 1, opts = {}) {
   function addObstacle(x, z, r) {
     const o = { x, z, r };
     obstacles.push(o);
-    const x0 = Math.floor((x - r) / CELL), x1 = Math.floor((x + r) / CELL);
-    const z0 = Math.floor((z - r) / CELL), z1 = Math.floor((z + r) / CELL);
+    // となりのマスから近づいても当たるように、キャラの半径ぶん広めに登録する
+    const q = r + 2.2;
+    const x0 = Math.floor((x - q) / CELL), x1 = Math.floor((x + q) / CELL);
+    const z0 = Math.floor((z - q) / CELL), z1 = Math.floor((z + q) / CELL);
     for (let i = x0; i <= x1; i++) for (let j = z0; j <= z1; j++) {
       const k = i + ',' + j; if (!grid.has(k)) grid.set(k, []); grid.get(k).push(o);
     }
@@ -656,7 +753,7 @@ export function buildWorld(mapId, quality = 1, opts = {}) {
       }
       if (shade) colors.setXYZ(i, colors.getX(i) * (1 - 0.45 * shade), colors.getY(i) * (1 - 0.3 * shade), colors.getZ(i) * (1 - 0.16 * shade));
     }
-    const geo = treeGeometry(treeKind, th);
+    const geo = treeGeometry(treeKind, quality);
     const cave = def.theme.startsWith('cave');
     const mat = toon(0xffffff, { vertexColors: true, ...(cave ? { emissive: 0x2a2060 } : {}) });
     if (!cave && treeKind !== 'ice' && treeKind !== 'spire') addSway(mat, 0.035, 1.6);
@@ -666,7 +763,7 @@ export function buildWorld(mapId, quality = 1, opts = {}) {
       dummy.position.set(t.x, heightAt(t.x, t.z) - 0.1, t.z);
       dummy.scale.setScalar(t.s); dummy.rotation.set(0, t.ry, 0); dummy.updateMatrix();
       inst.setMatrixAt(i, dummy.matrix);
-      inst.setColorAt(i, new THREE.Color(th.treeColors[t.c]).lerp(new THREE.Color('#ffffff'), 0.25));
+      inst.setColorAt(i, new THREE.Color(th.treeColors[t.c]).lerp(new THREE.Color('#ffffff'), 0.16));
       addObstacle(t.x, t.z, 0.7 * t.s);
     });
     group.add(inst); disposables.push(geo, mat);
@@ -675,7 +772,7 @@ export function buildWorld(mapId, quality = 1, opts = {}) {
   // 草原の道しるべ。採取用の柱と違い、小さな結晶が花の間に連なる。
   const meadowCrystals = [];
   if (meadow) {
-    const geo = treeGeometry('crystal', th);
+    const geo = treeGeometry('crystal', quality);
     const mat = toon('#5de1b7', { vertexColors: true, emissive: 0x094337 });
     const crystals = shadowed(new THREE.InstancedMesh(geo, mat, 24));
     const dummy = new THREE.Object3D();
@@ -709,9 +806,9 @@ export function buildWorld(mapId, quality = 1, opts = {}) {
       const er = edgeR(a) - 1.2 - rng() * 0.8;
       pts.push({ x: Math.cos(a) * er, z: Math.sin(a) * er, s: 0.9 + rng() * 0.9, rock: rng() < 0.4, ry: rng() * 6 });
     }
-    const bush = new THREE.IcosahedronGeometry(1, 0);
+    const bush = merge(canopy([[0, 0, 0, 0.92, 0.95], [0.62, -0.16, 0.24, 0.62], [-0.58, -0.2, -0.2, 0.66], [0.05, -0.22, -0.62, 0.55]], quality > 0.5 ? 2 : 1, -0.6, 0.85, 0.72));
     const rock = new THREE.DodecahedronGeometry(1, 0);
-    const mb = toon(0xffffff, { flatShading: true });
+    const mb = toon(0xffffff, { vertexColors: true });
     const mr = toon(th.rock, { flatShading: true });
     const bushes = pts.filter((p) => !p.rock), rocks = pts.filter((p) => p.rock);
     const ib = shadowed(new THREE.InstancedMesh(bush, mb, Math.max(1, bushes.length)));
@@ -790,7 +887,7 @@ export function buildWorld(mapId, quality = 1, opts = {}) {
 
   // ---- 草のふさ（風でそよぐ） ----
   if ((!th.dark && def.theme !== 'glacier') || def.theme === 'dusk' || def.theme === 'lantern') {
-    if (!def.water && quality > .5) groundLeaves(group, def, th, heightAt, edgeR, pathDist, noise);
+    if (!def.water && quality > .5) groundLeaves(group, def, th, heightAt, edgeR, pathDist, noise, cloudy);
     const gr = mulberry32(def.seed + 31);
     const nG = Math.round(R * R * 0.42 * quality * (def.town ? 0.35 : 1));
     const list = [];
@@ -804,6 +901,7 @@ export function buildWorld(mapId, quality = 1, opts = {}) {
     if (list.length) {
       const geo = grassGeometry();
       const mat = addSway(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), 0.16, 0.0);
+      if (cloudy) addCloudShade(mat);
       const inst = new THREE.InstancedMesh(geo, mat, list.length);
       inst.receiveShadow = true;
       const d = new THREE.Object3D();
@@ -1097,7 +1195,7 @@ export function buildWorld(mapId, quality = 1, opts = {}) {
       under.rotation.x = Math.PI; under.position.y = -rad * 0.6 - 1.5;
       g.add(topM, under);
       for (let k = 0; k < 6; k++) {
-        const b = new THREE.Mesh(new THREE.IcosahedronGeometry(rad * (0.12 + fr() * 0.1), 0), toon(tt.treeColors[k % tt.treeColors.length], { flatShading: true }));
+        const b = new THREE.Mesh(new THREE.IcosahedronGeometry(rad * (0.12 + fr() * 0.1), 1), toon(tt.treeColors[k % tt.treeColors.length], { flatShading: true }));
         const aa = fr() * 6.28, rr = fr() * rad * 0.7;
         b.position.set(Math.cos(aa) * rr, 4, Math.sin(aa) * rr); g.add(b);
       }
@@ -1171,7 +1269,8 @@ export function buildWorld(mapId, quality = 1, opts = {}) {
     }
   }
   // 天気の中心（カメラの注視点）と画面の大きさ
-  function setView(x, y, z, pxScale) {
+  function setView(x, y, z, pxScale, eye) {
+    if (eye) eyeU.value.copy(eye);
     for (const w of weather) {
       const u = w.points.material.uniforms;
       u.uCenter.value.set(x, y + w.lift, z);
@@ -1301,7 +1400,7 @@ function makeWeather(theme, quality) {
 
 // ---------------------------------------------------------------------
 // 道脇の下草。花や採取物と異なる乱数列を使い、全株をまとめて描く。
-function groundLeaves(group, def, th, heightAt, edgeR, pathDist, noise) {
+function groundLeaves(group, def, th, heightAt, edgeR, pathDist, noise, cloudy) {
   const rand = mulberry32(def.seed + 711);
   const pos = [], col = [], normals = [];
   for (let i=0; i<7; i++) {
@@ -1318,6 +1417,7 @@ function groundLeaves(group, def, th, heightAt, edgeR, pathDist, noise) {
   const geo=new THREE.BufferGeometry();
   for(const [key,arr] of [['position',pos],['color',col],['normal',normals]]) geo.setAttribute(key,new THREE.Float32BufferAttribute(arr,3));
   const mat=addSway(new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide}),.16,0);
+  if(cloudy) addCloudShade(mat);
   const limit=Math.floor(def.radius**2*(def.town ? .056 : .15));
   const leaves=new THREE.InstancedMesh(geo,mat,limit);
   const c=new THREE.Color(th.dark?'#8d8bcb':'#63bf8a').lerp(new THREE.Color(th.ground[0]),.29);
@@ -1426,33 +1526,36 @@ function flowerTexture() {
   });
 }
 
-function treeGeometry(kind, th) {
+function treeGeometry(kind, quality = 1) {
+  const fine = quality > 0.5 ? 3 : 2;
   const trunkC = '#b59a8a';
   const parts = [];
   if (kind === 'willow') {
     parts.push({ geo: new THREE.CylinderGeometry(0.19, 0.4, 3.4, 7), color: '#84567e', matrix: M(0, 1.7, 0) });
+    const balls = [[0, 4.35, 0, 1.5, 1]];
     for (let i = 0; i < 7; i++) {
       const a = i * Math.PI * 2 / 7;
-      parts.push({ geo: new THREE.IcosahedronGeometry(1, 1), color: i % 2 ? '#f5ffee' : '#b4ddd8',
-        matrix: M(Math.cos(a) * 1.18, 3 + i % 3 * 0.4, Math.sin(a) * 1.18, 0.72, 1.45, 0.72) });
+      balls.push([Math.cos(a) * 1.18, 3 + i % 3 * 0.4, Math.sin(a) * 1.18, 0.72, 2, i % 2 ? '#f5ffee' : '#b4ddd8']);
     }
-    parts.push({ geo: new THREE.IcosahedronGeometry(1.5, 1), color: '#ffffff', matrix: M(0, 4.35, 0) });
+    parts.push(...canopy(balls, fine, 1.7, 5.6));
   } else if (kind === 'spire') {
     parts.push({ geo: new THREE.CylinderGeometry(0.49, 0.98, 3.8, 6), color: '#795d93', matrix: M(0, 1.9, 0) });
     parts.push({ geo: new THREE.ConeGeometry(0.85, 2.4, 6), color: '#ffccdb', matrix: M(0, 5, 0) });
     for (const y of [0.55, 3.6]) parts.push({ geo: new THREE.CylinderGeometry(1, 1, 0.28, 6), color: '#ffe897', matrix: M(0, y, 0) });
   } else if (kind === 'puff') {
     parts.push({ geo: new THREE.CylinderGeometry(0.25, 0.35, 2.4, 6), color: trunkC, matrix: M(0, 1.2, 0) });
-    for (const [x, y, z, s] of [[0, 3.2, 0, 1.6], [0.9, 2.7, 0.3, 1.1], [-0.8, 2.8, -0.2, 1.15], [0.1, 4.1, 0.2, 1.0]]) parts.push({ geo: new THREE.IcosahedronGeometry(1, 1), color: '#ffffff', matrix: M(x, y, z, s, s * 0.9, s) });
+    parts.push(...canopy([[0, 3.15, 0, 1.45], [1.15, 2.7, 0.35, 0.92], [-1.1, 2.75, -0.25, 0.95], [0.1, 4.2, 0.1, 0.95],
+      [0.35, 2.65, -1.1, 0.88], [-0.45, 2.6, 1.1, 0.88], [0.85, 3.6, -0.5, 0.74], [-0.8, 3.65, 0.5, 0.76],
+      [0.6, 3.45, 0.95, 0.66], [-0.75, 3.55, -0.75, 0.64]], fine, 1.8, 4.9));
   } else if (kind === 'star') {
     parts.push({ geo: new THREE.CylinderGeometry(0.22, 0.3, 2, 6), color: '#8f7aa8', matrix: M(0, 1, 0) });
-    for (const [y, r, h] of [[2.4, 1.9, 2.2], [3.6, 1.5, 1.9], [4.7, 1.0, 1.6]]) parts.push({ geo: new THREE.ConeGeometry(r, h, 7), color: '#ffffff', matrix: M(0, y, 0) });
+    for (const [y, r, h] of [[2.4, 1.9, 2.2], [3.6, 1.5, 1.9], [4.7, 1.0, 1.6]]) parts.push({ geo: new THREE.ConeGeometry(r, h, 9), color: '#ffffff', matrix: M(0, y, 0), tint: (v) => 0.72 + 0.36 * smooth(y - h / 2, y + h * 0.35, v) });
     parts.push({ geo: new THREE.OctahedronGeometry(0.45, 0), color: '#fff27a', matrix: M(0, 5.8, 0, 1, 1.3, 1) });
   } else if (kind === 'ice') {
     for (const [x, z, h, r] of [[0, 0, 4.2, 0.8], [0.9, 0.3, 2.8, 0.55], [-0.7, 0.5, 3.1, 0.6], [0.2, -0.8, 2.4, 0.5]]) parts.push({ geo: new THREE.ConeGeometry(r, h, 5), color: '#ffffff', matrix: M(x, h / 2, z) });
   } else if (kind === 'jade') {
     parts.push({ geo: new THREE.CylinderGeometry(0.25, 0.35, 2.2, 6), color: '#a08f7a', matrix: M(0, 1.1, 0) });
-    parts.push({ geo: new THREE.DodecahedronGeometry(1.7, 0), color: '#ffffff', matrix: M(0, 3.2, 0, 1, 0.85, 1) });
+    parts.push(...canopy([[0, 3.2, 0, 1.55, 0.85], [0.85, 2.85, 0.5, 0.95, 0.85], [-0.9, 2.95, 0.2, 0.98, 0.85], [0.1, 2.8, -0.95, 0.95, 0.85], [-0.15, 3.95, 0.05, 0.95, 0.85]], fine, 1.9, 4.6));
     parts.push({ geo: new THREE.OctahedronGeometry(0.5, 0), color: '#fff07a', matrix: M(0.9, 4.0, 0.4, 0.7, 1.6, 0.7) });
   } else { // crystal
     for (const [x, z, h, r, rz] of [[0, 0, 3.6, 0.7, 0], [0.9, 0.2, 2.4, 0.5, 0.4], [-0.8, 0.4, 2.6, 0.5, -0.4]]) {
@@ -1470,7 +1573,7 @@ function nodeMesh(nd) {
   if (['rice','berry','carrot'].includes(nd.look)) {
     g.add(new THREE.Mesh(cropGeometry(nd.look, merge), toon('#fff', { vertexColors: true })));
   } else if (nd.look === 'puff') {
-    for (const [x, y, z, s] of [[0, 0.6, 0, 0.75], [0.6, 0.45, 0.2, 0.55], [-0.55, 0.45, -0.1, 0.6]]) { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(s, 1), toon(c)); m.position.set(x, y, z); g.add(m); }
+    for (const [x, y, z, s] of [[0, 0.6, 0, 0.75], [0.6, 0.45, 0.2, 0.55], [-0.55, 0.45, -0.1, 0.6]]) { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(s, 3), toon(c)); m.position.set(x, y, z); g.add(m); }
   } else if (nd.look === 'herb') {
     for (let i = 0; i < 5; i++) { const m = new THREE.Mesh(new THREE.ConeGeometry(0.12, 1.1, 4), toon('#5fbf7a')); m.position.set(Math.cos(i * 1.3) * 0.3, 0.5, Math.sin(i * 1.3) * 0.3); m.rotation.z = Math.cos(i) * 0.3; g.add(m); }
     const b = new THREE.Mesh(new THREE.IcosahedronGeometry(0.25, 0), toon(c, { emissive: c, emissiveIntensity: 0.6 })); b.position.y = 1.15; g.add(b);

@@ -237,6 +237,8 @@ export function createUI(api) {
   ];
   let deathT = 0;
   ui.showDeath = (lost) => {
+    // 開いていた画面はすべて閉じる（倒れたまま売り買いや着がえはできない）
+    ui.closePanel(true); ui.toggleHelp(false); closeModal(false); $('#chatinput').blur(); ui.chatMode(false);
     const d = $('#death');
     d.querySelector('.lost').textContent = lost || '';
     d.querySelector('.lost').style.display = lost ? '' : 'none';
@@ -1111,6 +1113,14 @@ export function createUI(api) {
   }).join(' ');
   const canPay = (cost) => Object.entries(cost).every(([k, v]) => countItem(k, inTown()) >= v);
   const rerender = () => { if (openKind) ui.openPanel(openKind, true); };
+  // 素材の名前。ランクは色つきの札にして、ひと目で見分けられるようにする
+  const rankTag = (k) => (ITEMS[k].rank ? `<i class="rk rk${ITEMS[k].rank}">${ITEMS[k].rank}</i>` : '');
+  const itemName = (k) => `${rankTag(k)}<b>${esc(ITEMS[k].rank && ITEMS[k].label ? ITEMS[k].label : ITEMS[k].name.replace(/^[A-E]・/, ''))}</b>`;
+  // 種類ごとにまとめ、同じ種類では高いランクから並べる
+  const order = Object.keys(ITEMS);
+  const shelf = (k) => (k.startsWith('potion') ? 0 : k === 'bond' ? 1 : ITEMS[k].base ? 2 : 3);
+  const sorted = (keys) => keys.filter((k) => ITEMS[k]).sort((a, b) => shelf(a) - shelf(b)
+    || order.indexOf(ITEMS[a].base || a) - order.indexOf(ITEMS[b].base || b) || (ITEMS[b].rank ? 'EDCBA'.indexOf(ITEMS[b].rank) - 'EDCBA'.indexOf(ITEMS[a].rank) : 0));
 
   // 対戦の状態が変わった時だけボタンを作り直し、HP・距離の更新中もタップできるようにする。
   const pvpButton = $('#pvp');
@@ -1190,22 +1200,22 @@ export function createUI(api) {
         <button class="btn" data-craft="${i}" ${canPay(r.cost) ? '' : 'disabled'}>つくる</button></div>`).join(''), kind, keepScroll);
     } else if (kind === 'shop') {
       const bonus = G.player.st.sellBonus;
-      const sellable = Object.entries(s.bag).filter(([k, v]) => v > 0 && !k.startsWith('potion') && k !== 'bond');
+      const sellable = sorted(Object.keys(s.bag)).filter((k) => s.bag[k] > 0 && !k.startsWith('potion') && k !== 'bond').map((k) => [k, s.bag[k]]);
       show('ショップ', `<div class="wallet">${icon('silver')} <b>${s.silver.toLocaleString()}</b> シルバー</div><p class="hint">コミュ力で売値が <b>+${Math.round(bonus * 100)}%</b>（${esc(G.player.ch.short)}）</p>
         <h4>買う</h4>` + SHOP.map((it, i) => `<div class="row"><div class="big">${icon(ITEMS[it.item].icon)}</div><div class="grow"><b>${esc(ITEMS[it.item].name)}</b><br><small>${icon('silver')}${it.price}</small></div><button class="btn" data-buy="${i}" ${s.silver >= it.price ? '' : 'disabled'}>買う</button></div>`).join('') +
-        `<h4>バッグの素材を売る</h4>` + (sellable.length ? sellable.map(([k, v]) => `<div class="row"><div class="big">${icon(ITEMS[k].icon)}</div><div class="grow"><b>${esc(ITEMS[k].name)}</b> ×${v}<br><small>1個 ${icon('silver')}${Math.round(ITEMS[k].price * (1 + bonus))}</small></div><button class="btn ghost" data-sell1="${k}">1個</button><button class="btn" data-sell="${k}">全部</button></div>`).join('') : '<p class="empty">売れる素材がありません</p>'), kind, keepScroll);
+        `<h4>バッグの素材を売る</h4>` + (sellable.length ? sellable.map(([k, v]) => `<div class="row"><div class="big">${icon(ITEMS[k].icon)}</div><div class="grow">${itemName(k)} ×${v}<br><small>1個 ${icon('silver')}${Math.round(ITEMS[k].price * (1 + bonus))}</small></div><button class="btn ghost" data-sell1="${k}">1個</button><button class="btn" data-sell="${k}">全部</button></div>`).join('') : '<p class="empty">売れる素材がありません</p>'), kind, keepScroll);
     } else if (kind === 'bank') {
-      const items = [...new Set([...Object.keys(s.bag), ...Object.keys(s.bank)])].filter((k) => !k.startsWith('potion') && ITEMS[k]);
+      const items = sorted([...new Set([...Object.keys(s.bag), ...Object.keys(s.bank)])]).filter((k) => !k.startsWith('potion') || s.bank[k]);
       show('倉庫', `<p class="hint">倉庫の素材は倒れても落としません。工房・キャラ所では倉庫の中身も使えます。</p>
         <div class="row center"><button class="btn" data-dep="all">ぜんぶあずける</button><button class="btn ghost" data-wd="all">ぜんぶひきだす</button></div>` +
-        (items.length ? items.map((k) => `<div class="row"><div class="big">${icon(ITEMS[k].icon)}</div><div class="grow"><b>${esc(ITEMS[k].name)}</b><br><small>バッグ ${s.bag[k] || 0}　倉庫 ${s.bank[k] || 0}</small></div><button class="btn" data-dep="${k}" ${s.bag[k] ? '' : 'disabled'}>→倉庫</button><button class="btn ghost" data-wd="${k}" ${s.bank[k] ? '' : 'disabled'}>←バッグ</button></div>`).join('') : '<p class="empty">まだ素材がありません</p>'), kind, keepScroll);
+        (items.length ? items.map((k) => `<div class="row"><div class="big">${icon(ITEMS[k].icon)}</div><div class="grow">${itemName(k)}<br><small>バッグ ${s.bag[k] || 0}　倉庫 ${s.bank[k] || 0}</small></div><button class="btn" data-dep="${k}" ${s.bag[k] ? '' : 'disabled'}>→倉庫</button><button class="btn ghost" data-wd="${k}" ${s.bank[k] ? '' : 'disabled'}>←バッグ</button></div>`).join('') : '<p class="empty">まだ素材がありません</p>'), kind, keepScroll);
     } else if (kind === 'bag') {
       const kitItems = Object.entries(G.player.cs.kit).filter(([, v]) => v > 0);
-      const bank = Object.entries(s.bank).filter(([k, v]) => v > 0 && ITEMS[k]);
+      const bank = sorted(Object.keys(s.bank)).map((k) => [k, s.bank[k]]);
       show('バッグ', `<div class="wallet">${icon('silver')} <b>${s.silver.toLocaleString()}</b> シルバー</div>` +
-        (Object.keys(s.bag).length ? `<div class="grid">${Object.entries(s.bag).filter(([k]) => ITEMS[k]).map(([k, v]) => `<div class="cell" title="${esc(ITEMS[k].name)}（1個 ${ITEMS[k].price}シルバー）"><span>${icon(ITEMS[k].icon)}</span><b>${v}</b><small>${esc(ITEMS[k].name)}</small></div>`).join('')}</div>` : '<p class="empty">からっぽ — 光る素材を採取したり敵をたおすと手に入ります</p>') +
+        (Object.keys(s.bag).length ? `<div class="grid">${sorted(Object.keys(s.bag)).map((k) => `<div class="cell ${ITEMS[k].rank ? 'c' + ITEMS[k].rank : ''}" title="${esc(ITEMS[k].name)}（1個 ${ITEMS[k].price}シルバー）">${rankTag(k)}<span>${icon(ITEMS[k].icon)}</span><b>${s.bag[k]}</b><small>${esc(ITEMS[k].rank && ITEMS[k].label ? ITEMS[k].label : ITEMS[k].name.replace(/^[A-E]・/, ''))}</small></div>`).join('')}</div>` : '<p class="empty">からっぽ — 光る素材を採取したり敵をたおすと手に入ります</p>') +
         (kitItems.length ? `<h4>専用武器</h4>${kitItems.map(([k, v]) => `<div class="row"><div class="big">${icon(KIT_ITEMS[k]?.icon)}</div><div class="grow"><b>${esc(KIT_ITEMS[k]?.name)}</b> ×${v}</div></div>`).join('')}` : '') +
-        `<h4>倉庫に入っている分</h4>${bank.length ? `<div class="chips">${bank.map(([k, v]) => `<span class="chip">${icon(ITEMS[k].icon)} ${v}</span>`).join('')}</div>` : '<p class="empty">なし</p>'}`, kind, keepScroll);
+        `<h4>倉庫に入っている分</h4>${bank.length ? `<div class="chips">${bank.map(([k, v]) => `<span class="chip" title="${esc(ITEMS[k].name)}">${icon(ITEMS[k].icon)}${rankTag(k)} ${v}</span>`).join('')}</div>` : '<p class="empty">なし</p>'}`, kind, keepScroll);
     } else if (kind === 'gate') {
       const here = G.world.def.country;
       show('星門', `<p class="hint">ほかの国の町へひとっ飛び。</p>` + Object.entries(TOWNS).map(([country, mapId]) => {
@@ -1471,9 +1481,17 @@ export function createUI(api) {
       if (s.silver < it.price) err = 'シルバーが足りません';
       else { s.silver -= it.price; addItem(it.item, 1); snd = 'coin'; ui.toast(`${ITEMS[it.item].name}を買った`); }
     } else if (d.sell || d.sell1) {
-      const k = d.sell || d.sell1; const n = d.sell ? s.bag[k] : 1;
-      const v = Math.round(ITEMS[k].price * (1 + G.player.st.sellBonus)) * n;
-      addItem(k, -n); s.silver += v; ui.toast(`${v}シルバーで売った`, 'good'); snd = 'coin';
+      const k = d.sell || d.sell1;
+      const each = Math.round(ITEMS[k].price * (1 + G.player.st.sellBonus));
+      // 覚醒や工房で使うB・Aは、まとめて売る前にたしかめる
+      if (d.sell && ['A', 'B'].includes(ITEMS[k].rank)) {
+        const ok = await confirmBox({ title: '貴重な素材です', text: `${ITEMS[k].name} ×${s.bag[k]} をぜんぶ売りますか？（${(each * s.bag[k]).toLocaleString()}シルバー）`, ok: 'ぜんぶ売る' });
+        if (!ok || openKind !== 'shop') return;
+      }
+      const n = Math.min(s.bag[k] || 0, d.sell ? Infinity : 1);
+      if (!n) { rerender(); return; }
+      const v = each * n;
+      addItem(k, -n); s.silver += v; ui.toast(`${v.toLocaleString()}シルバーで売った`, 'good'); snd = 'coin';
     } else if (d.dep) {
       const keys = d.dep === 'all' ? Object.keys(s.bag).filter((k) => !k.startsWith('potion')) : [d.dep];
       for (const k of keys) { const n = s.bag[k] || 0; if (n) { addItem(k, -n, 'bag'); addItem(k, n, 'bank'); } }

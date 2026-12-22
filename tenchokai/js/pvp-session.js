@@ -107,7 +107,7 @@ export class PvPSession {
       if (r && msg.from === G.pid) {
         p.lastCombat = G.t;
         r.bb.hurt = 1; r.bb.flash = 1;
-        hitSpark(r.x, r.y + r.h / 2, r.z, msg.elements[0]);
+        hitSpark(r.x, r.y + r.h / 2, r.z, msg.elements?.[0]);
       }
       return;
     }
@@ -117,10 +117,10 @@ export class PvPSession {
       this.lastThreat = msg.from;
     }
     this.threatTime = G.t;
-    if (msg.stun) p.buffs.stun = { t: msg.stun };
-    if (msg.blind) p.buffs.blind = { t: msg.blind };
+    if (msg.stun > 0) p.buffs.stun = { t: Math.min(4, msg.stun) };
+    if (msg.blind > 0) p.buffs.blind = { t: Math.min(4, msg.blind) };
     p.lastCombat = G.t;
-    const amount = msg.power ? damagePlayer(msg.power, msg.elements, { opponent: nameOf(msg.from) }) : 0;
+    const amount = msg.power > 0 ? damagePlayer(Math.min(1e5, msg.power), Array.isArray(msg.elements) ? msg.elements : [], { opponent: nameOf(msg.from) }) : 0;
     this.request('receipt', msg.from, { id: msg.id, amount, down: p.dead });
   }
 }

@@ -138,11 +138,11 @@ const timbres = {
   bow:   ['sawtooth',1450,.045,.52],
 };
 function schedule() {
-  if (!ac || !song) return;
+  if (!ac || !song || ac.state !== 'running') return;
   const spb = 30 / song.bpm;
   // バックグラウンド復帰時に過去の音を一斉に発音しない。
   if (nextT < ac.currentTime - .15) nextT = ac.currentTime + .02;
-  while (nextT < ac.currentTime + (hidden ? 1.2 : .25)) {
+  while (nextT < ac.currentTime + .25) {
     const swing = ['lilt','skip','sway'].includes(song.groove) && step%2 ? .13*spb : 0;
     const t = nextT + swing;
     for (const {part,midi,length,gain} of scoreStep(song,step)) {
@@ -193,7 +193,7 @@ function bgmTarget() { return vol.mute ? 0 : vol.bgm * 0.9; }
 export const audio = {
   unlock() {
     if (!ensure()) return;
-    if (ac.state === 'suspended') ac.resume();
+    if (ac.state !== 'running' && !hidden) ac.resume()?.catch?.(() => {}); // iOSでは電話のあとなどに interrupted になる
     if (!timer) timer = setInterval(schedule, 60);
     if (pendingSong) { const s = pendingSong; pendingSong = null; this.music(s); }
   },
@@ -236,7 +236,12 @@ export const audio = {
       gain.linearRampToValueAtTime(bgmTarget(), t + .12);
     }
   },
-  setHidden(h) { hidden = h; },
+  // うらに回ったら音も止める。戻ったら続きから。
+  setHidden(h) {
+    hidden = h;
+    if (!ac) return;
+    (h ? ac.suspend() : ac.resume())?.catch?.(() => {});
+  },
   get ready() { return !!ac && ac.state === 'running'; },
 };
 let pendingSong = null;

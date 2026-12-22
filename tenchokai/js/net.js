@@ -4,6 +4,7 @@
 
 // 対人戦のルールを共有できない旧版とは部屋を分ける。
 const ROOM_PREFIX = 'tenchokai-oczukan-v5-';
+const MAX_CONNS = 40, MAX_PER_SECOND = 300;
 
 function peerOptions() {
   const q = new URLSearchParams(location.search);
@@ -31,10 +32,13 @@ export class Net {
     this.fails = 0;
     this.lastHostMsg = 0;
     this.lostFn = null;
+    this.hidden = false;      // 画面がうらに回っている
+    this.suspended = false;   // うらに回ったので部屋を空けている
+    this.hiddenTimer = null;
     // ホストから何秒も連絡がなければ、落ちたとみなして引き継ぐ
     setInterval(() => {
       if (this.mode === 'client' && this.hostConn && Date.now() - this.lastHostMsg > 6000) this.lostFn?.();
-    }, 1000);
+    }, 1000).unref?.(); // unref はテスト（Node）用
   }
 
   get authority() { return this.mode !== 'client'; }
@@ -43,6 +47,7 @@ export class Net {
   join(mapId) {
     this.leave();
     this.mapId = mapId;
+    this.suspended = false;
     this.fails = 0;
     if (!this.enabled || typeof window.Peer !== 'function') { this.setMode('solo'); this.h.status('オフライン'); return; }
     this.claim(++this.token);
@@ -54,13 +59,22 @@ export class Net {
     try { this.hostConn?.close(); } catch { /* */ }
     for (const { conn } of this.conns.values()) { try { conn.close(); } catch { /* */ } }
     try { this.peer?.destroy(); } catch { /* */ }
-    this.peer = null; this.hostConn = null; this.conns.clear();
+    this.peer = null; this.hostConn = null; this.lostFn = null; this.conns.clear();
     this.setMode('solo');
   }
 
   setMode(m) { this.mode = m; this.h.modeChanged?.(m); }
 
   roomId() { return ROOM_PREFIX + this.mapId; }
+
+  // 返事がないまま「接続中」で止まらないように見張る
+  watch(p, token, ms, giveUp) {
+    return setTimeout(() => { if (token === this.token && this.peer === p && this.mode === 'connecting') giveUp(); }, ms);
+  }
+  // 1つの壊れたデータで全体を止めない
+  deliver(fn) {
+    try { fn(); } catch (err) { console.warn('よくわからないデータを読みとばしました', err); }
+  }
 
   // 部屋IDを取りに行く（取れたらホスト）
   claim(token) {
@@ -69,17 +83,28 @@ export class Net {
     let p;
     try { p = new window.Peer(this.roomId(), peerOptions()); } catch { this.goSolo(token); return; }
     this.peer = p;
-    p.on('open', () => { if (token !== this.token) { p.destroy(); return; } this.becomeHost(p, token); });
+    const timer = this.watch(p, token, 15000, () => this.goSolo(token));
+    p.on('open', () => {
+      clearTimeout(timer);
+      if (token !== this.token) { p.destroy(); return; }
+      if (this.mode === 'connecting') this.becomeHost(p, token); // host のときは中継サーバーへの再接続
+    });
     p.on('error', (err) => {
-      if (token !== this.token) return;
-      if (err.type === 'unavailable-id') { p.destroy(); this.connectAsClient(token); }
-      else if (this.mode === 'host') { /* 個別の接続エラーは無視 */ }
+      if (token !== this.token || this.peer !== p) return;
+      clearTimeout(timer);
+      if (err.type === 'unavailable-id') {
+        // 切れている間に別の人がホストになっていたら、そちらへ合流する
+        if (this.mode === 'host') { this.conns.clear(); this.setMode('connecting'); }
+        p.destroy(); this.connectAsClient(token);
+      } else if (this.mode === 'host') { /* 個別の接続エラーは無視 */ }
       else { p.destroy(); this.goSolo(token); }
     });
   }
 
   goSolo(token) {
     if (token !== this.token) return;
+    try { this.peer?.destroy(); } catch { /* */ }
+    this.peer = null;
     this.setMode('solo');
     this.h.status('オフライン（つながりません）');
     clearTimeout(this.retryTimer);
@@ -87,24 +112,29 @@ export class Net {
   }
 
   becomeHost(p, token) {
+    if (this.hidden) { this.suspend(); return; }
     this.peer = p;
     this.conns.clear();
     this.setMode('host');
     this.fails = 0;
     this.h.status('オンライン');
     p.on('connection', (conn) => {
-      conn.on('open', () => { if (token !== this.token) { conn.close(); return; } this.conns.set(conn.peer, { conn, pid: null }); });
+      conn.on('open', () => { if (token !== this.token || this.conns.size >= MAX_CONNS) { conn.close(); return; } this.conns.set(conn.peer, { conn, pid: null, count: 0, since: 0 }); });
       conn.on('data', (d) => {
         if (token !== this.token) return;
         const c = this.conns.get(conn.peer);
         if (!c || c.conn !== conn || !d) return;
+        // 送りすぎる相手の分は読みとばす
+        const now = Date.now();
+        if (now - c.since > 1000) { c.since = now; c.count = 0; }
+        if (++c.count > MAX_PER_SECOND) return;
         if (d.t === 'hello') {
           if (c.pid) return;
           if (typeof d.pid !== 'string' || !/^[a-z0-9]{1,12}$/.test(d.pid) || d.pid === this.h.localPid ||
               [...this.conns.values()].some(other => other.pid === d.pid)) { conn.close(); return; }
           c.pid = d.pid;
         }
-        this.h.onHostData(d, c.pid, conn);
+        this.deliver(() => this.h.onHostData(d, c.pid, conn));
       });
       const drop = () => {
         const c = this.conns.get(conn.peer);
@@ -115,7 +145,9 @@ export class Net {
       conn.on('close', drop);
       conn.on('error', drop);
     });
-    p.on('disconnected', () => { if (token === this.token) { try { p.reconnect(); } catch { /* */ } } });
+    p.on('disconnected', () => {
+      setTimeout(() => { if (token === this.token && this.peer === p && !p.destroyed) { try { p.reconnect(); } catch { /* */ } } }, 2000);
+    });
     this.h.onBecomeHost();
   }
 
@@ -123,22 +155,32 @@ export class Net {
     let p;
     try { p = new window.Peer(undefined, peerOptions()); } catch { this.goSolo(token); return; }
     this.peer = p;
+    let timer = null;
+    const failed = () => {
+      clearTimeout(timer);
+      if (token === this.token && this.peer === p && this.mode === 'connecting') this.retry(token);
+    };
+    timer = this.watch(p, token, 15000, failed);
     p.on('open', () => {
-      if (token !== this.token) { p.destroy(); return; }
+      if (token !== this.token || this.peer !== p) { p.destroy(); return; }
+      if (this.mode === 'client') return;
       const conn = p.connect(this.roomId(), { reliable: true, serialization: 'json' });
-      const to = setTimeout(() => { if (token === this.token && this.mode !== 'client') this.retry(token); }, 8000);
+      clearTimeout(timer);
+      timer = this.watch(p, token, 8000, failed);
       conn.on('open', () => {
-        if (token !== this.token) { conn.close(); return; }
-        clearTimeout(to);
+        if (token !== this.token || this.peer !== p) { conn.close(); return; }
+        clearTimeout(timer);
+        this.lastHostMsg = Date.now();
         this.hostConn = conn;
         this.fails = 0;
         this.setMode('client');
         this.h.status('オンライン');
         this.h.onBecomeClient(conn);
       });
-      conn.on('data', (d) => { if (token === this.token && this.hostConn === conn) { this.lastHostMsg = Date.now(); this.h.onClientData(d); } });
+      conn.on('data', (d) => { if (token === this.token && this.hostConn === conn) { this.lastHostMsg = Date.now(); this.deliver(() => this.h.onClientData(d)); } });
       const lost = () => {
-        if (token !== this.token || this.hostConn !== conn) return;
+        if (token !== this.token) return;
+        if (this.hostConn !== conn) { failed(); return; }
         this.hostConn = null;
         // ホストがいなくなった → 引き継ぎ
         this.h.status('ホスト交代中…');
@@ -151,31 +193,30 @@ export class Net {
       this.lastHostMsg = Date.now();
       this.lostFn = lost;
     });
-    p.on('error', (err) => {
-      if (token !== this.token) return;
-      if (this.mode === 'client') return;
-      if (err.type === 'peer-unavailable' || err.type === 'network' || err.type === 'server-error' || err.type === 'socket-error' || err.type === 'socket-closed') this.retry(token);
-      else this.retry(token);
-    });
+    p.on('error', failed); // つながったあとの中継サーバーのエラーは関係ない
   }
 
   retry(token) {
     if (token !== this.token) return;
     try { this.peer?.destroy(); } catch { /* */ }
+    this.peer = null;
     this.fails++;
     if (this.fails > 3) { this.goSolo(token); return; }
     setTimeout(() => { if (token === this.token) this.claim(token); }, 300 + Math.random() * 1200);
   }
 
-  // バックグラウンドに回ったホストは、他の人にホストを譲る
-  handoff() {
-    if (this.mode !== 'host' || this.conns.size === 0) return;
-    const token = ++this.token;
-    for (const { conn } of this.conns.values()) { try { conn.close(); } catch { /* */ } }
-    try { this.peer?.destroy(); } catch { /* */ }
-    this.conns.clear();
-    this.setMode('connecting');
-    setTimeout(() => { if (token === this.token) this.connectAsClient(token); }, 2500);
+  // うらに回ると画面の更新が止まり、ホストのままでは部屋じゅうの敵が動かなくなる。
+  // 少し待ってから部屋を空けて、残った人か次に来た人にまかせる。戻ってきたら入り直す。
+  setHidden(hidden) {
+    this.hidden = hidden;
+    clearTimeout(this.hiddenTimer);
+    if (hidden) this.hiddenTimer = setTimeout(() => { if (this.mode === 'host') this.suspend(); }, 4000);
+    else if (this.suspended) this.join(this.mapId);
+  }
+  suspend() {
+    this.leave();
+    this.suspended = true;
+    this.h.status('お休み中');
   }
 
   broadcast(msg, except) {
