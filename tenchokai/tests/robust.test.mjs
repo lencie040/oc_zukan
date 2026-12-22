@@ -127,3 +127,14 @@ test('接続に失敗した後の古いタイマーが、新しい部屋をこ�
   assert.equal(net.mode, 'host'); assert.equal(net.peer, peer); assert.ok(!peer.destroyed);
   net.leave();
 });
+
+test('接続が切れても1回でつなぎ直し、同じ人が二重に入らない', async () => {
+  const broker = createBroker(), a = await netOf(broker, 'aaa'), b = await netOf(broker, 'bbb');
+  a.join('m'); await wait(20); b.join('m'); await wait(30);
+  let claims = 0; const claim = b.claim.bind(b);
+  b.claim = (t) => { claims++; return claim(t); };
+  b.lostFn(); // 電波が途切れたとき
+  await wait(3600);
+  assert.deepEqual([a.mode, b.mode, claims, a.conns.size], ['host', 'client', 1, 1]);
+  a.leave(); b.leave();
+});

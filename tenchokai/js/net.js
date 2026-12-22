@@ -76,8 +76,18 @@ export class Net {
     try { fn(); } catch (err) { console.warn('よくわからないデータを読みとばしました', err); }
   }
 
+  // つなぎ直しの予約はいつも1つだけ。二重に走ると、自分の古い接続とぶつかって入れなくなる
+  reclaim(token, ms) {
+    clearTimeout(this.retryTimer);
+    this.retryTimer = setTimeout(() => { if (token === this.token) this.claim(token); }, ms);
+  }
+
   // 部屋IDを取りに行く（取れたらホスト）
   claim(token) {
+    clearTimeout(this.retryTimer);
+    const old = this.peer;
+    this.peer = null;
+    try { old?.destroy(); } catch { /* */ }
     this.setMode('connecting');
     this.h.status('接続中…');
     let p;
@@ -181,12 +191,12 @@ export class Net {
       const lost = () => {
         if (token !== this.token) return;
         if (this.hostConn !== conn) { failed(); return; }
-        this.hostConn = null;
+        this.hostConn = null; this.peer = null; // ここで手放すので、下の片付けで届く close には反応しない
         // ホストがいなくなった → 引き継ぎ
         this.h.status('ホスト交代中…');
         this.setMode('connecting');
         try { p.destroy(); } catch { /* */ }
-        setTimeout(() => { if (token === this.token) this.claim(token); }, 200 + Math.random() * 1500);
+        this.reclaim(token, 200 + Math.random() * 1500);
       };
       conn.on('close', lost);
       conn.on('error', lost);
@@ -202,7 +212,7 @@ export class Net {
     this.peer = null;
     this.fails++;
     if (this.fails > 3) { this.goSolo(token); return; }
-    setTimeout(() => { if (token === this.token) this.claim(token); }, 300 + Math.random() * 1200);
+    this.reclaim(token, 300 + Math.random() * 1200);
   }
 
   // うらに回ると画面の更新が止まり、ホストのままでは部屋じゅうの敵が動かなくなる。

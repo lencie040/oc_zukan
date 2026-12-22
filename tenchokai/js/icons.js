@@ -170,6 +170,23 @@ const art = {
   jade: gem('mint') + glint(49,18,9), starshard: star(32,32,27),
   thunder: group('translate(4 4) scale(.87)',bolt) + glint(11,15,8,'#ef882a') + glint(48,49,10,'#ef882a'),
   bond: gem('night') + group('translate(14 9) scale(.56)',heart) + glint(51,18,9),
+  aurora: path('M10 57Q8 28 27 13Q42 2 57 6Q59 25 44 40Q31 51 17 50Z','mint') + fill('M18 47Q22 26 40 14Q54 9 55 9Q52 28 38 39Z','#b79dff99')
+    + line('M11 57Q26 34 47 16M24 39L20 26M33 29L31 17M29 38L41 37',white,3) + glint(49,45,9) + glint(13,17,7,'#8dffd8'),
+  pearl: path('M6 34Q6 11 32 9Q58 11 58 34L51 45H13Z','rose') + line('M32 11V36M19 14L25 37M45 14L39 37',ink,2)
+    + path('M8 42Q32 34 56 42Q54 58 32 58Q10 58 8 42Z','rose') + dot(32,41,11,'pearl',ink,2.8) + dot(28,37,3.2,white) + glint(53,12,9),
+  ember: path('M7 44L15 21 34 9 54 24 58 44 40 56 17 54Z','night') + fill('M15 21L34 9 29 28 14 40Z','#8a5f9d')
+    + line('M29 28L22 41 32 47 30 55M29 28L43 34 57 43M43 34L41 21',ink,7) + line('M29 28L22 41 32 47 30 55M29 28L43 34 57 43M43 34L41 21','#ffb13d',3.6) + glint(48,13,9,'#ffd36b'),
+  // 日誌と新しい遊び
+  journal: path('M9 9Q9 5 13 5H49Q55 5 55 11V54Q55 59 50 59H14Q9 59 9 54Z','leather') + path('M17 9H50V50H17Z','paper',ink,2.6)
+    + star(33,24,11) + line('M23 40H44M23 46H38','#b98a6a',3) + path('M42 5H49V22L45.5 18 42 22Z','rose',ink,2.4),
+  chest: path('M7 30Q7 10 23 10H41Q57 10 57 30Z','leather') + path('M7 29H57V55H7Z','leather') + line('M17 12V54M47 12V54','#ffd35c',5)
+    + line('M7 30H57',ink,4) + path('M25 24H39V40H25Z','gold') + dot(32,31,3,ink) + line('M32 32V36',ink,3) + glint(53,12,9),
+  charm: path('M17 19H47L51 54Q32 62 13 54Z','rose') + path('M17 19Q32 27 47 19L45 13H19Z','gold') + line('M26 13Q32 1 38 13',ink,5) + line('M26 13Q32 1 38 13','#ffe18a',2.4)
+    + star(32,39,12),
+  comet: line('M4 58L30 32M5 42L24 26M22 59L40 42','#8fd8ff',5) + star(41,23,20) + glint(12,12,8),
+  medal: path('M18 3H30L36 24H24Z','sky') + path('M46 3H34L28 24H40Z','rose') + dot(32,40,20,'gold',ink,3.4) + star(32,40,12,'pearl'),
+  paw: dot(16,25,7,'rose',ink) + dot(27,14,7,'rose',ink) + dot(41,14,7,'rose',ink) + dot(51,26,7,'rose',ink)
+    + path('M33 28C46 28 54 42 49 51Q44 57 33 53Q22 57 16 51C11 42 20 28 33 28Z','rose'),
   planet: orb('sky') + group('rotate(-25 32 32)',line('M9 24C-18 44 82 44 55 24',ink,8)
     + line('M9 24C-18 44 82 44 55 24','#ffdb82',4)) + glint(43,12,9),
   galaxy: orb('night') + line('M18 43C4 21 42 16 37 31Q34 39 27 33M46 21C60 43 22 48 27 33','#ffc0ef',3.5)

@@ -11,6 +11,7 @@ export const sights = Object.keys(MAPS).filter(id => MAPS[id].sight);
 const zones = { safe:'町', blue:'青ゾーン', yellow:'黄ゾーン', red:'赤ゾーン' };
 const overview = { fl_town:[24,28], ray_capital:[74,27], bb_village:[50,73] };
 export const layout = {
+  fl_aurora:[53,13], ray_reef:[51,13], bb_ember:[85,59], bb_crater:[85,84],
   fl_river:[16,45], ray_bay:[16,45], bb_coast:[85,35],
   fl_town:[26,78], fl_meadow:[55,78], fl_mill:[84,78], fl_forest:[55,44],
   fl_glacier:[84,44], fl_bells:[84,13], fl_dungeon:[21,17],

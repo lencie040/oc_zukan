@@ -1,4 +1,4 @@
-import { G, writeSave, countItem, spendItems, addItem, gainResource } from './game.js';
+import { G, writeSave, countItem, spendItems, addItem, gainResource, record } from './game.js';
 import { createAngler } from './angler.js';
 import { waters, fish } from './fishing.js';
 import { MAPS, ITEMS } from './data.js';
@@ -108,13 +108,14 @@ export function createLifePanel(ui, refresh, costHtml, canPay) {
     else if (action === 'select') selected = key;
     else if (['plant','water','harvest'].includes(action)) {
       const result = tend(life, Number(key), action === 'plant' ? seed : action);
-      if (result?.item) gainResource(result.item, 2);
+      if (result?.item) { gainResource(result.item, 2); record('harvest',result.item); }
       message = result?.message;
     } else if (action === 'cook') {
       const cost = recipe(key,selected);
       if (!cost || !spendItems(cost,true)) return;
       addItem(key);
       life.cooked[key] = (life.cooked[key] || 0)+1;
+      record('cook',key);
       message = meals[key].name+'ができた！';
     } else if (action === 'deliver') {
       const place = country();

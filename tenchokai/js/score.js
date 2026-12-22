@@ -25,8 +25,15 @@ export const songs = {
     '2-- 4-2 |3-- 5-7 |5--32- 0|1----  2','4-  7- 4|5-7-9--7|5--3 20-|4----   ','flute','sway'),
   tide: tune(78,59,dorian,'0623054303256100',
     '0-- 4-7-|6-- 4-1-|2-  46-4|3---  53','4-7-- 42|5--7 9--|8-6- 4-1|0-----  ','bell','sway'),
+  aurora: tune(80,64,major,'0523041503260410',
+    '4--- 7-9|8-- 6-4-|5-  79--|6---  42','9-- 7-5-|6--4 2--|4-5-7- 9|7-----  ','bell','sway'),
+  abyss: tune(72,53,dorian,'0360415203640510',
+    '0-- 2-4-|7---  54|3-- 5-7-|4-- 2-- ','9--7 5--|6- 4-2--|5- 7-9--|4-----  ','flute','lilt'),
+  ember: tune(126,55,minor,'0605340606543210',
+    '0-0 34 5|7--5 4-2|0-0 57 6|4---  32','7-7 97-5|6-- 4-2-|3-5 7-9-|4-- 2 0-','reed','march'),
 };
 export function musicFor(m) {
+  if (m.music) return m.music;
   if (m.water) return m.water === 'river' ? 'river' : 'tide';
   if (m.dungeon) return 'cave';
   if (m.zone === 'red') return 'danger';

@@ -182,6 +182,9 @@ export const ITEMS = {
   jade:      { name: '翠晶',         icon: 'jade', price: 30 },
   starshard: { name: '星のかけら',   icon: 'starshard', price: 18 },
   thunder:   { name: '雷のかけら',   icon: 'thunder', price: 24 },
+  aurora:    { name: '極光の羽根',   icon: 'aurora', price: 40 },
+  pearl:     { name: '月の真珠',     icon: 'pearl', price: 44 },
+  ember:     { name: '熾火石',       icon: 'ember', price: 42 },
   bond:      { name: '絆の結晶',     icon: 'bond', price: 500 },
   potion:    { name: '回復薬',       icon: 'potion', price: 40, use: { heal: 0.35 } },
   potion2:   { name: '上回復薬',     icon: 'potion2', price: 120, use: { heal: 0.6 } },
@@ -191,6 +194,7 @@ export const RECIPES = [
   { out: 'potion', n: 2, cost: { herb: 3, cotton: 1 } },
   { out: 'potion2', n: 2, cost: { herb_D: 2, ice_C: 1, starshard_D: 1 } },
   { out: 'potion2', n: 2, cost: { herb_D: 2, jade_C: 1, thunder_D: 1 } },
+  { out: 'potion2', n: 5, cost: { aurora_D: 1, pearl_D: 1, ember_D: 1, herb_D: 3 } },
 ];
 
 export const SHOP = [
@@ -218,6 +222,9 @@ export const NODES = {
   carrot: { name: 'あかね人参の畑', item: 'carrot', lv: 5, look: 'carrot', color: '#ff9144' },
   stardust: { name: '流星の結晶', item: 'starshard', lv: 12, look: 'crystal', color: '#e59dff' },
   fulgurite: { name: '雷光の結晶', item: 'thunder', lv: 15, look: 'crystal', color: '#ffe044' },
+  aurorite: { name: '極光の羽柱', item: 'aurora', lv: 16, look: 'crystal', color: '#7dffd0' },
+  shell:  { name: '真珠貝', item: 'pearl', lv: 19, look: 'shell', color: '#ffd9f0' },
+  emberite: { name: '熾火の鉱床', item: 'ember', lv: 18, look: 'ember', color: '#ff8a45' },
   cotton: { name: '雲わたの茂み', item: 'cotton', lv: 1, look: 'puff', color: '#ffffff' },
   herb:   { name: '星草',         item: 'herb',   lv: 1, look: 'herb', color: '#8ef0b5' },
   stone:  { name: '星の岩',       item: 'stone',  lv: 1, look: 'rock', color: '#c7b8e8' },
@@ -246,11 +253,19 @@ export const ENEMIES = {
   yoibane: { name: 'よいばね', el: ['飛'], look: 'moth', color: '#b099ff', accent: '#fff1a7', size: 1.1, hp: 0.9, atk: 0.9, spd: 2.8, ai: 'shot', range: 7, aggro: 10, exp: 1, drops: { cotton: 0.4, starshard: 0.12 } },
   tomoribi: { name: 'ともりび', el: ['光'], look: 'lantern', color: '#ff986e', accent: '#fff3a0', size: 1.25, hp: 1.3, atk: 1.15, spd: 2.2, ai: 'lob', range: 8, aggro: 11, exp: 1.45, drops: { starshard: 0.35, herb: 0.25 } },
   akabane: { name: 'あかばね', el: ['火', '飛'], look: 'moth', color: '#fb567c', accent: '#ffd593', size: 1.6, hp: 1.8, atk: 1.45, spd: 3.4, ai: 'line', range: 9, aggro: 12, exp: 1.9, drops: { thunder: 0.3, starshard: 0.3 } },
+  // 奥地の島の敵
+  kyokuko:  { name: 'きょくこ',   el: ['光', '氷'], look: 'fox',    color: '#bff7e2', accent: '#a48bff', size: 1.45, hp: 1.7, atk: 1.4, spd: 3.8, ai: 'melee', range: 2.4, aggro: 12, exp: 2.0, drops: { aurora: 0.3, ice: 0.25 } },
+  yukifuku: { name: 'ゆきふく',   el: ['飛', '氷'], look: 'owl',    color: '#eaf4ff', accent: '#7f9be8', size: 1.4, hp: 1.4, atk: 1.35, spd: 3.0, ai: 'shot',  range: 10,  aggro: 13, exp: 1.9, drops: { aurora: 0.25, starshard: 0.3 } },
+  tsukikurage: { name: 'つきくらげ', el: ['水', '光'], look: 'jelly', color: '#a9d8ff', accent: '#ffb3e2', size: 1.5, hp: 1.7, atk: 1.4, spd: 2.0, ai: 'lob', range: 9, aggro: 11, exp: 2.1, drops: { pearl: 0.3, starshard: 0.25 } },
+  hoshitatsu: { name: 'ほしたつ', el: ['水'],       look: 'seahorse', color: '#6fd6cf', accent: '#ffe08a', size: 1.6, hp: 1.9, atk: 1.5, spd: 3.3, ai: 'line', range: 9, aggro: 12, exp: 2.2, drops: { pearl: 0.35, jade: 0.2 } },
+  okibin:   { name: 'おきびん',   el: ['火'],       look: 'coal',   color: '#6a4152', accent: '#ff9a3d', size: 1.25, hp: 1.5, atk: 1.45, spd: 3.1, ai: 'melee', range: 2.3, aggro: 11, exp: 1.9, drops: { ember: 0.3, stone: 0.3 } },
+  homurage: { name: 'ほむらげ',   el: ['火'],       look: 'lizard', color: '#ff7a4d', accent: '#ffd36b', size: 1.5, hp: 1.8, atk: 1.5, spd: 3.2, ai: 'shot',  range: 9,   aggro: 12, exp: 2.2, drops: { ember: 0.35, thunder: 0.2 } },
   // 雷晶キングの破壊可能な翠晶。移動・攻撃・討伐報酬はなし。
   jadeCore: { name: '雷を宿す翠晶', el: ['電'], look: 'core', color: '#28d7af', accent: '#fff280', size: 2.2, hp: 1.1, atk: 0, spd: 0, ai: 'core', exp: 0 },
   // ボス
   nox: { name: '仮面公ノクス', el: ['飛', '闇'], look: 'moth', color: '#7533ac', accent: '#ffbf83', size: 4.6, hp: 15, atk: 1.55, spd: 2.3, ai: 'boss', range: 12, aggro: 16, exp: 33, boss: true, drops: { bond: 1, starshard: 1, thunder: 0.7 }, summon: 'yoibane' },
   oogumo:    { name: 'おおぐもドリ', el: ['飛', '氷'], look: 'bird', color: '#ffffff', accent: '#9fd2ff', size: 4.2, hp: 14, atk: 1.6, spd: 3.0, ai: 'boss', range: 12, aggro: 16, exp: 25, boss: true, drops: { bond: 1, starshard: 1, ice: 1 }, summon: 'kumopoko' },
+  fenix: { name: '緋冠のフェネクス', el: ['火', '飛'], look: 'phoenix', color: '#ff6a3d', accent: '#ffd45e', size: 5.0, hp: 17, atk: 1.75, spd: 3.0, ai: 'boss', range: 13, aggro: 17, exp: 46, boss: true, drops: { bond: 1, ember: 1, aurora: 0.6, pearl: 0.6 }, summon: 'okibin' },
   raishoking:{ name: '雷晶キング', el: ['電', '草'], look: 'golem', color: '#9ff0c8', accent: '#ffd93b', size: 4.8, hp: 16, atk: 1.9, spd: 2.4, ai: 'boss', range: 12, aggro: 16, exp: 40, boss: true, drops: { bond: 1, jade: 1, thunder: 1 }, summon: 'denden' },
 };
 
@@ -291,6 +306,27 @@ export const THEMES = {
     ...moonlight, ground: ['#224755','#47747d'], path: '#95b5ad', sky: ['#13224c','#97d3b1'], fog: '#537c98',
     tree: 'crystal', treeColors: ['#46edba','#fff583','#8ceeff'], rock: '#40607b', light: '#bfe4fc', weather: 'wilds',
   },
+  // veil は地面や木に映る光（aurora=オーロラの帯 / water=水面のゆらぎ）、lava は地面の割れ目を流れる溶岩
+  aurora: {
+    ...moonlight, ground: ['#5f86bd','#bfe3ea'], path: '#dfe9ff', cliff: ['#7f9bd0','#2f3a72'], sky: ['#101a4a','#6fe3c0'], fog: '#6f9fc4',
+    sea: '#4f7fb0', seaShade: '#22305f', light: '#e6f2ff', rock: '#8aa6d8', weather: 'aurora',
+    tree: 'ice', treeColors: ['#b4ffe6','#c3b4ff','#e0f8ff'], flowers: ['#b4ffe6','#e4dcff'], veil: ['aurora','#59ffbe','#9a7dff'],
+  },
+  reef: {
+    ...moonlight, ground: ['#2f7f93','#8fd0b8'], path: '#f1e2c4', cliff: ['#5f8fae','#22365f'], sky: ['#12285f','#6fd0dc'], fog: '#4f9db4',
+    sea: '#2f7a9c', seaShade: '#143a5f', light: '#e4fbff', rock: '#7aa3b5', weather: 'reef',
+    tree: 'coral', treeColors: ['#ff8fae','#ffb97e','#b495ff','#ff7f8f'], flowers: ['#ffd0e6','#fff0b8','#9ff5e6'], veil: ['water','#b8fff2','#6fe0ff'],
+  },
+  ember: {
+    ...moonlight, ground: ['#5b3a48','#91605a'], path: '#d3a078', cliff: ['#7a4448','#2b1629'], sky: ['#2b1226','#ff9152'], fog: '#96503f',
+    sea: '#8a3a34', seaShade: '#3b1626', light: '#ffd2a6', rock: '#745360', weather: 'ember',
+    tree: 'charred', treeColors: ['#ff8f42','#ffb84d','#f0623c'], flowers: ['#ffb84d','#ff8f6b'], lava: true,
+  },
+  crater: {
+    ...moonlight, ground: ['#4a2c3c','#7a4a49'], path: '#b9835f', cliff: ['#5a3038','#1f0f1e'], sky: ['#1c0a18','#8a3426'], fog: '#5e2a2a',
+    sea: '#7a2d28', seaShade: '#2c0f1b', light: '#ffc795', rock: '#61414d', weather: 'ember',
+    tree: 'charred', treeColors: ['#ff8f42','#ffc04d','#f0623c'], flowers: ['#ffb84d'], lava: true,
+  },
   moon: { ...moonlight, tree: 'star' },
   dusk: { ...moonlight, ground: ['#586baf', '#ce89bd'], path: '#ffdeb9' },
   lantern: { ...moonlight, ground: ['#2c697d', '#75afa3'], sky: ['#13294e', '#89c5ba'], fog: '#528598', path: '#b9b29d', tree: 'willow', treeColors: ['#59c8bb', '#6198ce', '#5cafa1'], flowers: ['#fff1b4', '#91fff2'] },
@@ -328,8 +364,39 @@ export const MAPS = {
   },
   bb_coast: {
     ...bb, name:'鳴雷の海岸', water:'sea', zone:'red', lv:[12,17], theme:'dynamo', radius:60, hills:0, seed:2333,
-    exits:[{dir:'w',to:'bb_wilds'}], spawns:[{type:'raicho', n:6, lv:[12,17]}],
+    exits:[{dir:'w',to:'bb_wilds'},{dir:'s',to:'bb_ember'}], spawns:[{type:'raicho', n:6, lv:[12,17]}],
     nodes:[{type:'jade',n:7},{type:'fulgurite',n:4}],
+  },
+  // ---- 奥地の島（Lv17〜） ----
+  fl_aurora: {
+    ...fl, name: '極光の庭', zone: 'red', lv: [17, 22], theme: 'aurora', radius: 92, seed: 3010, hills: 1.8, treeDensity: 0.8,
+    sight: '極光の竪琴', specialty: 'aurorite', music: 'aurora',
+    exits: [{ dir: 'e', to: 'fl_bells' }],
+    spawns: [{ type: 'kyokuko', n: 10, lv: [17, 21] }, { type: 'yukifuku', n: 9, lv: [18, 22] }, { type: 'yukidaman', n: 5, lv: [17, 19] }],
+    nodes: [{ type: 'aurorite', n: 9 }, { type: 'stardust', n: 6 }, { type: 'ice', n: 9 }],
+  },
+  ray_reef: {
+    ...ray, name: '沈月の珊瑚原', zone: 'red', lv: [20, 26], theme: 'reef', radius: 94, seed: 3020, hills: 1.4, treeDensity: 0.9,
+    sight: '真珠姫の大貝', specialty: 'shell', music: 'abyss',
+    exits: [{ dir: 'e', to: 'ray_sky' }],
+    spawns: [{ type: 'tsukikurage', n: 10, lv: [20, 25] }, { type: 'hoshitatsu', n: 9, lv: [21, 26] }, { type: 'yoibane', n: 5, lv: [20, 22] }],
+    nodes: [{ type: 'shell', n: 9 }, { type: 'stardust', n: 7 }, { type: 'jade', n: 7 }],
+  },
+  bb_ember: {
+    ...bb, name: '熾火の火の山', zone: 'red', lv: [18, 24], theme: 'ember', radius: 94, seed: 3030, hills: 2.6, treeDensity: 0.7,
+    sight: '火守りの大釜', specialty: 'emberite', music: 'ember',
+    exits: [{ dir: 'n', to: 'bb_coast' }],
+    portals: [{ kind: 'dungeon', x: 46, z: 42, to: 'bb_crater', label: '緋冠の火口' }],
+    spawns: [{ type: 'okibin', n: 11, lv: [18, 22] }, { type: 'homurage', n: 9, lv: [20, 24] }, { type: 'shogolem', n: 4, lv: [18, 21] }],
+    nodes: [{ type: 'emberite', n: 10 }, { type: 'stone', n: 8 }, { type: 'fulgurite', n: 6 }],
+  },
+  bb_crater: {
+    ...bb, name: '緋冠の火口', zone: 'yellow', lv: [23, 28], theme: 'crater', radius: 60, seed: 3040, hills: 0.8, treeDensity: 0.7, dungeon: true, music: 'ember',
+    exits: [],
+    portals: [{ kind: 'exit', x: 0, z: 44, to: 'bb_ember', label: '火の山へ戻る' }],
+    spawns: [{ type: 'okibin', n: 6, lv: [23, 25] }, { type: 'homurage', n: 5, lv: [23, 26] }],
+    boss: { type: 'fenix', x: 0, z: -30, lv: 28, respawn: 210 },
+    nodes: [],
   },
   fl_town: {
     name: 'フルリーア王都', country: 'フルリーア国', planet: 'ハニョ星', system: 'ハニョ星系', galaxy: 'ハニョ銀河',
@@ -374,7 +441,7 @@ export const MAPS = {
   fl_bells: {
     ...fl, name: '白夜の鐘楼', zone: 'red', lv: [12, 17], theme: 'frost', radius: 90, seed: 2020, hills: 2.3,
     sight: '雪明かりの双鐘', specialty: 'stardust',
-    exits: [{ dir: 's', to: 'fl_glacier' }],
+    exits: [{ dir: 's', to: 'fl_glacier' }, { dir: 'w', to: 'fl_aurora' }],
     spawns: [{ type: 'hyorin', n: 10, lv: [12, 15] }, { type: 'yukidaman', n: 9, lv: [13, 17] }, { type: 'kotorin', n: 5, lv: [14, 16] }],
     nodes: [{ type: 'stardust', n: 8 }, { type: 'ice', n: 13 }, { type: 'stone', n: 6 }],
   },
@@ -426,7 +493,7 @@ export const MAPS = {
   ray_sky: {
     ...ray, name: '月蝕の天文台', zone: 'red', lv: [16, 22], theme: 'eclipse', radius: 98, seed: 2040, hills: 1.7, treeDensity: 0.7,
     sight: '紅月の天球儀', specialty: 'stardust',
-    exits: [{ dir: 's', to: 'ray_spires' }],
+    exits: [{ dir: 's', to: 'ray_spires' }, { dir: 'w', to: 'ray_reef' }],
     spawns: [{ type: 'akabane', n: 9, lv: [16, 20] }, { type: 'tomoribi', n: 8, lv: [17, 21] }, { type: 'shogolem', n: 6, lv: [18, 22] }],
     nodes: [{ type: 'stardust', n: 10 }, { type: 'fulgurite', n: 6 }, { type: 'jade', n: 8 }],
   },

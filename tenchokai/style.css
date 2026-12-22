@@ -721,3 +721,36 @@ body:is([data-zone="yellow"],[data-zone="red"]) #pvp, #pvp.invite { background: 
   #netline:has(#pvp.invite) #netstatus { display: none; }
   #pvp { padding: 6px 8px; }
 }
+
+/* 天鳥日誌 */
+#menu button { position: relative; }
+#menu button.pip::after, i.pip { content: ''; position: absolute; top: 4px; right: 4px; width: 11px; height: 11px; border-radius: 50%; background: #ff4f7b; border: 2px solid #fff; }
+.life-tabs button { position: relative; }
+#panel-body [data-j][aria-pressed=true] { border-color: #8772db; background: #6753b7; color: #fff; }
+.jask { padding: 10px 8px; border-radius: 14px; }
+.jask.ready, .jcharm.ready { background: linear-gradient(90deg, #fff6d8, #fffdf4); border-bottom-color: transparent; }
+.jbar { position: relative; height: 14px; margin-top: 6px; border-radius: 8px; overflow: hidden; background: #e9e4fb; }
+.jbar i { position: absolute; inset: 0 auto 0 0; border-radius: 8px; background: linear-gradient(#ffd98a, #ffb23f); }
+.jbar span { position: absolute; inset: 0; text-align: center; font-size: 10.5px; line-height: 14px; font-weight: 800; color: #4a3a86; }
+.foepic { display: block; width: 100%; aspect-ratio: 1; background: center/contain no-repeat; }
+.jask .big .foepic { width: 42px; }
+.foegrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; grid-auto-flow: dense; }
+.foe { position: relative; border: 2px solid transparent; border-radius: 16px; background: #f4f1ff; color: var(--ink); padding: 6px 4px 7px; font-size: 11px; font-weight: 800; min-width: 0; }
+.foe .foepic { width: 62px; margin: 0 auto; }
+.foe b { display: block; overflow-wrap: anywhere; line-height: 1.25; }
+.foe small { color: #d58a14; letter-spacing: 1px; }
+.foe[aria-pressed=true] small { color: #ffe08a; }
+.foe.boss { background: linear-gradient(#fff0cf, #f4e9ff); }
+.foe.unseen .foepic { filter: brightness(0) opacity(.28); }
+.foe .gold { position: absolute; top: 3px; right: 5px; font-size: 18px; }
+.foecard { grid-column: 1 / -1; border-radius: 16px; padding: 10px 14px 12px; background: #fff; border: 2px solid #d9cffb; font-size: 13px; }
+.foecard p { margin: 0 0 8px; line-height: 1.6; }
+.foecard .chip { margin: 2px; }
+.foecard button.chip { border: none; font: inherit; font-size: 12px; font-weight: 700; color: #4a3a86; cursor: pointer; }
+.foecard .drops, .foecard .lands { margin-top: 7px; font-size: 12px; color: var(--ink2); }
+.titles { display: flex; flex-wrap: wrap; gap: 6px; }
+.titles button { border: 2px solid transparent; border-radius: 14px; background: #f1efff; color: #55458c; padding: 7px 12px; font-size: 12.5px; font-weight: 800; }
+.charmpic { position: relative; }
+.charmpic i { position: absolute; right: -4px; bottom: -4px; font-size: 20px; line-height: 1; }
+.jcharm { padding: 10px 8px; border-radius: 14px; }
+.jcharm .stars { color: #e79a1c; font-size: 12px; }

@@ -1,6 +1,7 @@
 // ほかのプレイヤーから届いたデータの点検。P2Pなので、こわれた値や古い版の値が来ても
 // 自分のゲームが止まらないように、数・文字・範囲をここで必ずそろえる。
 import { CHARACTERS, ENEMIES } from './data.js';
+import { titleOf } from './journal.js';
 
 const WORLD = 400;      // 島の外まで含めた座標の上限
 export const HIT_CAP = 5000; // 1回のダメージの上限
@@ -20,6 +21,7 @@ export function cleanState(d) {
     c: CHARACTERS.some((ch) => ch.id === d.c) ? d.c : CHARACTERS[0].id,
     x: d.x, z: d.z, f: d.f < 0 ? -1 : 1, hp: Math.round(num(d.hp, 0, mhp, mhp)), mhp,
     lv: Math.floor(num(d.lv, 1, 99, 1)), stars: Math.floor(num(d.stars, 0, 99, 0)),
+    ...(typeof d.ti === 'string' && titleOf(d.ti) && { ti: d.ti }),
     lift: num(d.lift, 0, 1.6), d: d.d ? 1 : 0, m: d.m ? 1 : 0,
   };
 }
@@ -61,7 +63,7 @@ export function cleanEnemy(s) {
     id: s.id, type: s.type, x: s.x, z: s.z, sx: num(s.sx, -WORLD, WORLD, s.x), sz: num(s.sz, -WORLD, WORLD, s.z),
     lv: Math.floor(num(s.lv, 1, 99, 1)), hp: num(s.hp, 0, 1e9, 1), dead: !!s.dead, summoned: !!s.summoned,
     blindT: num(s.blindT, 0, 4), respawn: num(s.respawn, 1, 3600, 25), respawnT: num(s.respawnT, 0, 3600),
-    phase: Math.floor(num(s.phase, 0, 4)), weakened: !!s.weakened,
+    phase: Math.floor(num(s.phase, 0, 4)), weakened: !!s.weakened, shiny: s.shiny === true && !ENEMIES[s.type].boss, reborn: s.reborn === true,
   };
 }
 

@@ -2,9 +2,10 @@
 import * as THREE from '../lib/three.module.min.js';
 import { pier, onPier, buildShore } from './shore.js';
 import { buildSight, cropGeometry } from './landmarks.js';
+import { air, setAir, toonLight, grassLight, groundLight, cloudSea, vortex, curtain, sunbeams } from './shade.js';
 import { MAPS, THEMES, NODES, ENEMIES } from './data.js';
 import {
-  mulberry32, makeNoise, smooth, clamp, signTexture, glowTexture, cloudTexture, seaTexture, canvasTexture,
+  mulberry32, makeNoise, smooth, clamp, signTexture, glowTexture, cloudTexture, canvasTexture,
   starTexture,
 } from './util.js';
 
@@ -13,20 +14,11 @@ const ZONE_COLORS = { safe: '#6aa8ff', blue: '#4fa3ff', yellow: '#f0b429', red: 
 export const ZONE_LABEL = { safe: '安全な町', blue: '青ゾーン', yellow: '黄ゾーン', red: '赤ゾーン（危険）' };
 export { ZONE_COLORS };
 
-let toonGrad = null;
-function toonGradient() {
-  if (toonGrad) return toonGrad;
-  const data = new Uint8Array([118, 118, 118, 255, 200, 200, 200, 255, 255, 255, 255, 255]);
-  toonGrad = new THREE.DataTexture(data, 3, 1, THREE.RGBAFormat);
-  toonGrad.minFilter = toonGrad.magFilter = THREE.NearestFilter;
-  toonGrad.needsUpdate = true;
-  return toonGrad;
-}
 export function toon(color, extra = {}) {
-  const { flatShading, ...rest } = extra; // トゥーンは面ごとの法線のジオメトリで角ばった見た目になる
-  const mat = new THREE.MeshToonMaterial({ color, gradientMap: toonGradient(), ...rest });
-  mat.onBeforeCompile = seeThrough;
-  mat.customProgramCacheKey = () => 'see';
+  const { flatShading, gem, ...rest } = extra; // トゥーンは面ごとの法線のジオメトリで角ばった見た目になる
+  const mat = new THREE.MeshToonMaterial({ color, ...rest });
+  mat.onBeforeCompile = (sh) => { seeThrough(sh); toonLight(sh, gem); };
+  mat.customProgramCacheKey = () => (gem ? 'see|gem' : 'see');
   return mat;
 }
 
@@ -444,7 +436,7 @@ function marketStand(g, kind, accent) {
 }
 
 // 目地と面取りのある石畳。地形と同じ面に描くので坂道でも浮かない。
-function paving(mat,geo,mask) {
+function paving() {
   const tex=canvasTexture('paving',512,512,(ctx,w)=>{
     const rng=mulberry32(420);
     ctx.fillStyle='#b7a4ac'; ctx.fillRect(0,0,w,w);
@@ -466,14 +458,7 @@ function paving(mat,geo,mask) {
     }
   });
   tex.wrapS=tex.wrapT=THREE.RepeatWrapping;
-  geo.setAttribute('road',new THREE.Float32BufferAttribute(mask,1));
-  mat.onBeforeCompile=sh=>{
-    sh.uniforms.uStone={value:tex};
-    sh.vertexShader='attribute float road; varying float vRoad;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvRoad=road;');
-    sh.fragmentShader='uniform sampler2D uStone; varying float vRoad;\n'+sh.fragmentShader.replace('#include <map_fragment>',
-      '#include <map_fragment>\ndiffuseColor.rgb *= mix(vec3(1.), texture2D(uStone,vMapUv).rgb, smoothstep(0., 1., vRoad)*.72);');
-  };
-  mat.customProgramCacheKey=()=> 'paving';
+  return tex;
 }
 
 
@@ -574,22 +559,22 @@ export function buildWorld(mapId, quality = 1, opts = {}) {
   // ---- 島の地面 ----
   const NR = Math.round(48 * quality + 16), NS = Math.round(150 * quality + 40);
   const cG0 = new THREE.Color(th.ground[0]), cG1 = new THREE.Color(th.ground[1]), cP = new THREE.Color(th.path);
-  const cG2 = cG0.clone().offsetHSL(0.01, 0.06, -0.09); // 濃いめの草むら
+  const cG2 = th.dark ? cG0.clone().multiplyScalar(0.72) : cG0.clone().offsetHSL(0.01, 0.06, -0.09); // 濃いめの草むら
   const cPe = cP.clone().offsetHSL(0, -0.05, -0.1);      // 道のふち
   const pos = [0, islandHeight(0, 0), 0], col = [], idx = [];
   const tmp = new THREE.Color();
-  const roads = [];
+  const roads = []; // 頂点ごとの「道の中心からの距離」。道のふちは地面のシェーダーで描く
   function groundColor(x, z, h, terrain = false) {
     const n = noise(x / 16 + 3, z / 16 - 7, 3);
     tmp.copy(cG0).lerp(cG1, clamp(n * 1.3 - 0.15 + h * 0.06, 0, 1));
     const n2 = noise(x / 7 - 11, z / 7 + 4, 2);
     if (n2 < 0.44) tmp.lerp(cG2, smooth(0.44, 0.26, n2) * 0.75);
     const pd = pathDist(x, z);
+    if (terrain) { roads.push(def.town ? pd + (0.8 - pd) * smooth(16.4, 14, Math.hypot(x, z)) : pd); return tmp; }
     if (pd < 3.3 && pd > 2.2) tmp.lerp(cPe, 0.18 * (1 - Math.abs(pd - 2.75) / 0.55));
     if (pd < 2.6) tmp.lerp(cP, smooth(2.6, 1.3, pd));
     const edge = def.town ? smooth(16.4,14,Math.hypot(x,z)) : 0;
     tmp.lerp(cP, edge*.85);
-    if (def.town && terrain) roads.push(Math.max(edge,smooth(2.75,1.3,pd)));
     return tmp;
   }
   const c0 = groundColor(0, 0, 0, true); col.push(c0.r, c0.g, c0.b);
@@ -617,7 +602,12 @@ export function buildWorld(mapId, quality = 1, opts = {}) {
   for (let i = 0; i < pos.length; i += 3) uv.push(pos[i] / 10, pos[i + 2] / 10);
   topGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   const topMat = new THREE.MeshLambertMaterial({ vertexColors: true, map: soilTexture() });
-  if (def.town) paving(topMat,topGeo,roads);
+  topGeo.setAttribute('aPath', new THREE.Float32BufferAttribute(roads, 1));
+  setAir(th, opts);
+  groundLight(topMat, {
+    path: th.path, stone: def.town ? paving() : null,
+    kind: ['ice'].includes(th.tree) ? 'snow' : def.theme === 'ballroom' ? 'tile' : th.lava ? 'lava' : def.theme.startsWith('cave') ? 'rock' : 'grass',
+  });
   const cloudy = !th.dark && quality > .5 && !opts.reduceMotion;
   if (cloudy) addCloudShade(topMat);
   const top = new THREE.Mesh(topGeo, topMat); top.name = 'ground';
@@ -637,6 +627,7 @@ export function buildWorld(mapId, quality = 1, opts = {}) {
   {
     const K = 7, depth = R * 0.55;
     const cc0 = new THREE.Color(th.cliff[0]), cc1 = new THREE.Color(th.cliff[1]);
+    const mist = new THREE.Color(th.seaShade || th.sea); // 下へいくほど雲にとけこむ
     const p2 = [], c2 = [], i2 = [];
     const NS2 = Math.round(NS / 2);
     for (let k = 0; k <= K; k++) {
@@ -648,10 +639,10 @@ export function buildWorld(mapId, quality = 1, opts = {}) {
         const jit = k > 1 ? (noise(j * 0.7, k * 3.1) - 0.5) * 0.12 : 0;
         const r = edgeR(a) * (s + jit);
         p2.push(Math.cos(a) * r, y + (k > 1 ? (noise(j * 0.4, k) - 0.5) * 4 : 0), Math.sin(a) * r);
-        const c = cc0.clone().lerp(cc1, t); c2.push(c.r, c.g, c.b);
+        const c = cc0.clone().lerp(cc1, t).lerp(mist, smooth(0.35, 1, t) * 0.6); c2.push(c.r, c.g, c.b);
       }
     }
-    p2.push(0, -2.2 - depth * 1.08, 0); const cTip = cc1; c2.push(cTip.r, cTip.g, cTip.b);
+    p2.push(0, -2.2 - depth * 1.08, 0); const cTip = cc1.clone().lerp(mist, 0.6); c2.push(cTip.r, cTip.g, cTip.b);
     const tipI = (K + 1) * NS2;
     for (let k = 0; k < K; k++) for (let j = 0; j < NS2; j++) {
       const a = k * NS2 + j, b = k * NS2 + (j + 1) % NS2, c = (k + 1) * NS2 + j, d = (k + 1) * NS2 + (j + 1) % NS2;
@@ -755,8 +746,8 @@ export function buildWorld(mapId, quality = 1, opts = {}) {
     }
     const geo = treeGeometry(treeKind, quality);
     const cave = def.theme.startsWith('cave');
-    const mat = toon(0xffffff, { vertexColors: true, ...(cave ? { emissive: 0x2a2060 } : {}) });
-    if (!cave && treeKind !== 'ice' && treeKind !== 'spire') addSway(mat, 0.035, 1.6);
+    const mat = toon(0xffffff, { vertexColors: true, ...(cave ? { emissive: 0x2a2060 } : {}), gem: ['ice', 'crystal'].includes(treeKind) });
+    if (!cave && !['ice', 'spire', 'charred'].includes(treeKind)) addSway(mat, 0.035, 1.6);
     const inst = shadowed(new THREE.InstancedMesh(geo, mat, trees.length));
     const dummy = new THREE.Object3D();
     trees.forEach((t, i) => {
@@ -773,7 +764,7 @@ export function buildWorld(mapId, quality = 1, opts = {}) {
   const meadowCrystals = [];
   if (meadow) {
     const geo = treeGeometry('crystal', quality);
-    const mat = toon('#5de1b7', { vertexColors: true, emissive: 0x094337 });
+    const mat = toon('#5de1b7', { vertexColors: true, emissive: 0x094337, gem: true });
     const crystals = shadowed(new THREE.InstancedMesh(geo, mat, 24));
     const dummy = new THREE.Object3D();
     for (let i = 0; i < 24; i++) {
@@ -889,7 +880,7 @@ export function buildWorld(mapId, quality = 1, opts = {}) {
   if ((!th.dark && def.theme !== 'glacier') || def.theme === 'dusk' || def.theme === 'lantern') {
     if (!def.water && quality > .5) groundLeaves(group, def, th, heightAt, edgeR, pathDist, noise, cloudy);
     const gr = mulberry32(def.seed + 31);
-    const nG = Math.round(R * R * 0.42 * quality * (def.town ? 0.35 : 1));
+    const nG = Math.round(R * R * 0.78 * quality * (def.town ? 0.35 : 1));
     const list = [];
     for (let tries = 0; list.length < nG && tries < nG * 6; tries++) {
       const a = gr() * 6.28, r = Math.sqrt(gr()) * R, x = Math.cos(a) * r, z = Math.sin(a) * r;
@@ -900,7 +891,7 @@ export function buildWorld(mapId, quality = 1, opts = {}) {
     }
     if (list.length) {
       const geo = grassGeometry();
-      const mat = addSway(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), 0.16, 0.0);
+      const mat = grassLight(addSway(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), 0.16, 0.0), 0.9);
       if (cloudy) addCloudShade(mat);
       const inst = new THREE.InstancedMesh(geo, mat, list.length);
       inst.receiveShadow = true;
@@ -957,9 +948,8 @@ export function buildWorld(mapId, quality = 1, opts = {}) {
     // 渡った先の光の門
     const arch = new THREE.Mesh(new THREE.TorusGeometry(ex.width / 2 + 0.4, 0.28, 8, 24, Math.PI), toon('#ffffff', { emissive: 0x6aa8ff, emissiveIntensity: 0.5 }));
     arch.position.set(ex.warpAt, 0.2, 0); arch.rotation.y = Math.PI / 2; g.add(arch);
-    const veil = new THREE.Mesh(new THREE.CircleGeometry(ex.width / 2 + 0.2, 24, 0, Math.PI), new THREE.MeshBasicMaterial({ color: '#bfe0ff', transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false }));
+    const veil = new THREE.Mesh(new THREE.CircleGeometry(ex.width / 2 + 0.2, 24, 0, Math.PI), curtain('#bfe0ff'));
     veil.position.copy(arch.position); veil.rotation.y = Math.PI / 2; g.add(veil);
-    anims.push((t) => { veil.material.opacity = 0.25 + 0.15 * Math.sin(t * 2.5); });
     g.rotation.y = -ex.angle;
     group.add(g);
     // 看板
@@ -1012,7 +1002,7 @@ export function buildWorld(mapId, quality = 1, opts = {}) {
   });
 
   if (def.water) {
-    buildShore(group, topGeo, def.water, anims, merge, toon, opts.reduceMotion);
+    buildShore(group, topGeo, def.water, th, anims, merge, toon, opts.reduceMotion);
     npcs.push(pier);
   }
 
@@ -1027,15 +1017,9 @@ export function buildWorld(mapId, quality = 1, opts = {}) {
     const ring = shadowed(new THREE.Mesh(new THREE.TorusGeometry(3, 0.35, 10, 40), toon('#ffd36e', { emissive: 0xffc04a, emissiveIntensity: 0.9 })));
     ring.position.y = 3.8; g.add(ring);
     orbitSparks(g, 0, 3.8, 3.2, '#ffe9a8', 14, anims, 'gate');
-    const swirl = new THREE.Mesh(new THREE.CircleGeometry(2.7, 40), new THREE.MeshBasicMaterial({ map: canvasTexture('swirl', 256, 256, (c) => {
-      const gr = c.createRadialGradient(128, 128, 0, 128, 128, 128);
-      gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.5, '#c9b6ff'); gr.addColorStop(1, '#6aa8ff');
-      c.fillStyle = gr; c.fillRect(0, 0, 256, 256);
-      c.strokeStyle = 'rgba(255,255,255,0.7)'; c.lineWidth = 6;
-      for (let i = 0; i < 5; i++) { c.beginPath(); for (let t = 0; t < 1; t += 0.02) { const a = t * 7 + i * 1.256, r = t * 128; c.lineTo(128 + Math.cos(a) * r, 128 + Math.sin(a) * r); } c.stroke(); }
-    }), transparent: true, opacity: 0.85, side: THREE.DoubleSide }));
+    const swirl = new THREE.Mesh(new THREE.CircleGeometry(2.7, 48), vortex('#ffffff', '#b9a2ff', '#5a8cff'));
     swirl.position.y = 3.8; g.add(swirl);
-    anims.push((t) => { swirl.rotation.z = -t * 0.8; ring.rotation.z = t * 0.2; });
+    anims.push((t) => { ring.rotation.z = t * 0.2; });
     const sign = new THREE.Sprite(new THREE.SpriteMaterial({ map: signTexture('星門', 'ほかの国へ', '#c9b6ff', 'gate'), depthWrite: false }));
     sign.position.set(0, 8.2, 0); sign.scale.set(5.4, 1.69, 1); g.add(sign);
     group.add(g);
@@ -1058,7 +1042,7 @@ export function buildWorld(mapId, quality = 1, opts = {}) {
       const ring = new THREE.Mesh(new THREE.TorusGeometry(2.6, 0.25, 8, 32), toon('#ffffff', { emissive: 0x9fd8ff, emissiveIntensity: 0.6 }));
       ring.position.y = 2.6; g.add(ring);
     }
-    const disc = new THREE.Mesh(new THREE.CircleGeometry(isDun ? 3 : 2.4, 32), new THREE.MeshBasicMaterial({ color: isDun ? '#2a1f55' : '#d6ecff', transparent: true, opacity: 0.85, side: THREE.DoubleSide }));
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(isDun ? 3 : 2.4, 48), isDun ? vortex('#d9b8ff', '#5b3bb8', '#1c1242', { spin: 0.7, dark: true }) : vortex('#ffffff', '#cfeaff', '#7ab8ff'));
     disc.position.y = isDun ? 0.2 : 2.6;
     if (isDun) disc.scale.y = 1;
     g.add(disc);
@@ -1155,18 +1139,10 @@ export function buildWorld(mapId, quality = 1, opts = {}) {
     group.add(new THREE.Points(sg, sm)); disposables.push(sg, sm);
   }
 
-  // 雲海：下の層（濃いめ）と上の層（ふわふわ）を別々の速さで流して奥行きを出す
-  const seaTex = seaTexture().clone(); seaTex.needsUpdate = true;
-  seaTex.wrapS = seaTex.wrapT = THREE.RepeatWrapping; seaTex.repeat.set(14, 14);
-  const seaCol = new THREE.Color(th.seaShade || th.sea).lerp(new THREE.Color(th.sea), 0.45);
-  const sea = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), new THREE.MeshBasicMaterial({ map: seaTex, color: seaCol }));
-  sea.rotation.x = -Math.PI / 2; sea.position.y = -70;
-  group.add(sea); disposables.push(sea.geometry, sea.material, seaTex);
-  const puffTex = cloudSeaTexture().clone(); puffTex.needsUpdate = true;
-  puffTex.wrapS = puffTex.wrapT = THREE.RepeatWrapping; puffTex.repeat.set(9, 9);
-  const sea2 = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), new THREE.MeshBasicMaterial({ map: puffTex, color: th.dark ? new THREE.Color(th.sea).lerp(new THREE.Color('#ffffff'), 0.15) : '#ffffff', transparent: true, opacity: th.dark ? 0.45 : 0.95, depthWrite: false }));
-  sea2.rotation.x = -Math.PI / 2; sea2.position.y = -46;
-  group.add(sea2); disposables.push(sea2.geometry, sea2.material, puffTex);
+  // 雲海
+  const sea = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), cloudSea(th, quality));
+  sea.rotation.x = -Math.PI / 2; sea.position.y = -88; // 雲の絵の下はしより低くして、切れ目を見せない
+  group.add(sea); disposables.push(sea.geometry, sea.material);
 
   const clouds = [];
   {
@@ -1233,6 +1209,18 @@ export function buildWorld(mapId, quality = 1, opts = {}) {
     sun.target.updateMatrixWorld();
   }
 
+  // ---- 光の筋（木もれ日・月あかり） ----
+  if (quality > 0.5 && th.weather !== 'wilds' && !th.storm && def.theme !== 'ballroom') {
+    const br = mulberry32(def.seed + 411), spots = [];
+    const open = (x, z) => walkable(x, z) && Math.hypot(x, z) < R - 9 && !(def.water && z < 1);
+    for (let i = 0; i < 400 && spots.length < Math.round(R * R / (th.dark ? 420 : 300)); i++) {
+      const a = br() * 6.28, r = Math.sqrt(br()) * R, x = Math.cos(a) * r, z = Math.sin(a) * r;
+      if (open(x, z)) spots.push([x, z, 0.9 + br() * 2.1, 15 + br() * 9, br()]);
+    }
+    const beams = sunbeams(spots, heightAt, new THREE.Color(th.light).lerp(new THREE.Color(th.sky[1]), th.dark ? 0.45 : 0.15), th.dark ? 0.2 : 0.17);
+    group.add(beams); disposables.push(beams.geometry, beams.material);
+  }
+
   // ---- 天気（花びら・雪・ほたる・雨・胞子） ----
   const weather = makeWeather(th.weather || def.theme, quality);
   for (const w of weather) { group.add(w.points); disposables.push(w.points.geometry, w.points.material); }
@@ -1240,8 +1228,7 @@ export function buildWorld(mapId, quality = 1, opts = {}) {
   let flash = 0, nextFlash = 3;
   function update(dt, t) {
     windU.value = t;
-    seaTex.offset.x = t * 0.004; seaTex.offset.y = t * 0.002;
-    puffTex.offset.x = -t * 0.006; puffTex.offset.y = t * 0.0025;
+    air.uTime.value = t;
     for (const c of clouds) {
       c.s.position.x += c.sp * dt;
       if (c.s.position.x > 900) c.s.position.x = -900;
@@ -1270,6 +1257,7 @@ export function buildWorld(mapId, quality = 1, opts = {}) {
   }
   // 天気の中心（カメラの注視点）と画面の大きさ
   function setView(x, y, z, pxScale, eye) {
+    air.uFoot.value.set(x, y, z);
     if (eye) eyeU.value.copy(eye);
     for (const w of weather) {
       const u = w.points.material.uniforms;
@@ -1324,6 +1312,18 @@ const WEATHER = {
   wilds: [
     { shape: 3, n: 800, size: 1.1, vel: [-1.6, -28, 0.8], sway: 0, c1: '#d9e2ff', c2: '#ffffff', box: [80, 40, 80], lift: 10, alpha: 0.45 },
     { shape: 0, n: 40, size: 0.3, vel: [0.3, 0.6, 0.2], sway: 1.4, c1: '#ffe96a', c2: '#ffffff', glow: 2.4, box: [60, 14, 60], lift: 2, add: true, twinkle: 1 },
+  ],
+  aurora: [
+    { shape: 2, n: 260, size: 0.32, vel: [0.35, -1.0, 0.2], sway: 0.9, c1: '#ffffff', c2: '#dffcff', box: [80, 34, 80], lift: 8 },
+    { shape: 0, n: 130, size: 0.4, vel: [0.1, 0.35, 0.08], sway: 1.3, c1: '#7dffcf', c2: '#b79dff', glow: 2, box: [72, 18, 72], lift: 3, add: true, twinkle: 1 },
+  ],
+  reef: [
+    { shape: 4, n: 190, size: 0.62, vel: [0.12, 1.3, 0.08], sway: 0.8, c1: '#dffcff', c2: '#ffe3f5', box: [70, 26, 70], lift: 5, alpha: 0.75 },
+    { shape: 0, n: 110, size: 0.34, vel: [0.15, 0.25, 0.1], sway: 1.5, c1: '#8ffff0', c2: '#ffc4ea', glow: 1.9, box: [70, 16, 70], lift: 2, add: true, twinkle: 1 },
+  ],
+  ember: [
+    { shape: 0, n: 260, size: 0.34, vel: [0.7, 1.7, 0.3], sway: 1.2, c1: '#ff9a3d', c2: '#ffd36b', glow: 2.4, box: [74, 24, 74], lift: 4, add: true, twinkle: 1 },
+    { shape: 2, n: 120, size: 0.3, vel: [0.9, -0.5, 0.4], sway: 1.1, c1: '#5b4656', c2: '#80606a', box: [80, 28, 80], lift: 6, alpha: 0.7 },
   ],
   cave: [{ shape: 0, n: 220, size: 0.4, vel: [0.05, 0.55, 0.05], sway: 1.0, c1: '#9fd8ff', c2: '#ff9cc8', glow: 2.0, box: [80, 22, 80], lift: 2, add: true, twinkle: 1 }],
   cave2: [{ shape: 0, n: 220, size: 0.4, vel: [0.05, 0.55, 0.05], sway: 1.0, c1: '#5fe3a8', c2: '#ffd93b', glow: 2.0, box: [80, 22, 80], lift: 2, add: true, twinkle: 1 }],
@@ -1382,6 +1382,9 @@ function makeWeather(theme, quality) {
             a = smoothstep(1.0, 0.75, length(q * vec2(2.0, 3.6)));
           } else if (uShape < 2.5) {     // 雪
             float d = length(pc); a = smoothstep(0.5, 0.25, d) * 0.85 + smoothstep(0.2, 0.0, d) * 0.15;
+          } else if (uShape > 3.5) {     // 泡（ふちと照り返し）
+            float d = length(pc);
+            a = smoothstep(0.5, 0.44, d) * (0.10 + 0.9 * smoothstep(0.30, 0.45, d)) + smoothstep(0.12, 0.04, length(pc - vec2(-0.16, -0.18)));
           } else {                       // 雨すじ
             a = smoothstep(0.07, 0.0, abs(pc.x + pc.y * 0.06)) * smoothstep(0.5, 0.1, abs(pc.y));
           }
@@ -1416,7 +1419,7 @@ function groundLeaves(group, def, th, heightAt, edgeR, pathDist, noise, cloudy) 
   }
   const geo=new THREE.BufferGeometry();
   for(const [key,arr] of [['position',pos],['color',col],['normal',normals]]) geo.setAttribute(key,new THREE.Float32BufferAttribute(arr,3));
-  const mat=addSway(new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide}),.16,0);
+  const mat=grassLight(addSway(new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide}),.16,0),.7);
   if(cloudy) addCloudShade(mat);
   const limit=Math.floor(def.radius**2*(def.town ? .056 : .15));
   const leaves=new THREE.InstancedMesh(geo,mat,limit);
@@ -1498,23 +1501,6 @@ function addLamps(group, pts, heightAt, color, addObstacle) {
   }
 }
 
-// 雲海の上の層：ふわふわの雲（すき間から下の層が見える）
-function cloudSeaTexture() {
-  return canvasTexture('cloudsea', 512, 512, (g, w, h) => {
-    const rnd = mulberry32(91);
-    for (let i = 0; i < 90; i++) {
-      const x = rnd() * w, y = rnd() * h, r = 30 + rnd() * 70;
-      for (const [ox, oy] of [[0, 0], [w, 0], [-w, 0], [0, h], [0, -h], [w, h], [-w, -h], [w, -h], [-w, h]]) {
-        const gr = g.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, r);
-        gr.addColorStop(0, 'rgba(255,255,255,0.55)');
-        gr.addColorStop(0.6, 'rgba(255,255,255,0.25)');
-        gr.addColorStop(1, 'rgba(255,255,255,0)');
-        g.fillStyle = gr; g.beginPath(); g.arc(x + ox, y + oy, r, 0, Math.PI * 2); g.fill();
-      }
-    }
-  });
-}
-
 function flowerTexture() {
   return canvasTexture('flower', 64, 64, (g) => {
     g.translate(32, 32);
@@ -1557,6 +1543,36 @@ function treeGeometry(kind, quality = 1) {
     parts.push({ geo: new THREE.CylinderGeometry(0.25, 0.35, 2.2, 6), color: '#a08f7a', matrix: M(0, 1.1, 0) });
     parts.push(...canopy([[0, 3.2, 0, 1.55, 0.85], [0.85, 2.85, 0.5, 0.95, 0.85], [-0.9, 2.95, 0.2, 0.98, 0.85], [0.1, 2.8, -0.95, 0.95, 0.85], [-0.15, 3.95, 0.05, 0.95, 0.85]], fine, 1.9, 4.6));
     parts.push({ geo: new THREE.OctahedronGeometry(0.5, 0), color: '#fff07a', matrix: M(0.9, 4.0, 0.4, 0.7, 1.6, 0.7) });
+  } else if (kind === 'coral') {
+    // 枝さんご：根元から何本も立ち上がり、先が丸くふくらむ
+    const limb = (x0, y0, z0, x1, y1, z1, r0, r1, tip) => {
+      const a = new THREE.Vector3(x0, y0, z0), b = new THREE.Vector3(x1, y1, z1), d = b.clone().sub(a);
+      const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.clone().normalize());
+      parts.push({ geo: new THREE.CylinderGeometry(r1, r0, d.length(), 7), color: '#ffffff', tint: (v) => 0.66 + 0.4 * smooth(0, 4.4, v), matrix: new THREE.Matrix4().compose(a.clone().add(b).multiplyScalar(0.5), q, new THREE.Vector3(1, 1, 1)) });
+      parts.push({ geo: new THREE.IcosahedronGeometry(r1 * (tip ? 1.7 : 1.05), 1), color: tip ? '#fff3e6' : '#ffffff', matrix: M(x1, y1, z1) });
+    };
+    for (let i = 0; i < 5; i++) {
+      const a = i * 1.257 + 0.3, h = 2.1 + (i % 3) * 0.55, r = 0.75 + (i % 2) * 0.3, dx = Math.cos(a), dz = Math.sin(a);
+      limb(dx * 0.15, 0, dz * 0.15, dx * r, h, dz * r, 0.36, 0.24);
+      limb(dx * r, h, dz * r, dx * (r + 0.55), h + 1.25, dz * (r + 0.55), 0.24, 0.15, true);
+      limb(dx * r * 0.8, h * 0.8, dz * r * 0.8, dx * r * 0.7 - dz * 0.75, h + 0.75, dz * r * 0.7 + dx * 0.75, 0.2, 0.13, true);
+    }
+    limb(0, 0, 0, 0.1, 3.9, 0, 0.42, 0.2, true);
+  } else if (kind === 'charred') {
+    // 焼け木：黒い幹の先に、火の実のような葉が残る
+    parts.push({ geo: new THREE.CylinderGeometry(0.2, 0.52, 3.3, 7), color: '#4d3442', matrix: M(0, 1.65, 0) });
+    for (const [x, y, z, rz, rx] of [[0.62, 2.75, 0.1, -0.85, 0], [-0.62, 2.95, -0.1, 0.8, 0], [0, 3.3, 0.55, 0, 0.75]]) {
+      parts.push({ geo: new THREE.CylinderGeometry(0.08, 0.17, 1.6, 6), color: '#59404a', matrix: new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, 0, rz)), new THREE.Vector3(1, 1, 1)) });
+    }
+    for (const [x, y, z, s, lean] of [[0, 4, 0, 1.15, 0.12], [1.3, 3.35, 0.2, 0.78, -0.2], [-1.3, 3.55, -0.2, 0.84, 0.22], [0.1, 3.7, 1.15, 0.72, 0]]) {
+      // しずく形の炎。下は丸く、上は風になびいてとがる
+      const f = new THREE.SphereGeometry(1, 12, 10), v = f.attributes.position;
+      for (let i = 0; i < v.count; i++) {
+        const k = Math.max(0, v.getY(i)), thin = 1 - k * k * 0.72;
+        v.setXYZ(i, v.getX(i) * thin * 0.82 + k * k * lean * 2, v.getY(i) * (1 + k * 1.05), v.getZ(i) * thin * 0.82);
+      }
+      parts.push({ geo: f, color: '#ffffff', matrix: M(x, y, z, s, s, s), tint: (h) => 1.3 - 0.62 * smooth(y - s, y + s * 1.7, h) });
+    }
   } else { // crystal
     for (const [x, z, h, r, rz] of [[0, 0, 3.6, 0.7, 0], [0.9, 0.2, 2.4, 0.5, 0.4], [-0.8, 0.4, 2.6, 0.5, -0.4]]) {
       const m = new THREE.Matrix4().compose(new THREE.Vector3(x, h * 0.45, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, rz)), new THREE.Vector3(r, h / 2, r));
@@ -1584,9 +1600,26 @@ function nodeMesh(nd) {
     const t = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.22, 1.4, 6), toon('#a08fb8')); t.position.y = 0.7; g.add(t);
     const f = new THREE.Mesh(new THREE.ConeGeometry(0.9, 1.6, 6), toon(c)); f.position.y = 1.9; g.add(f);
     const s = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 0), toon('#fff27a', { emissive: '#fff27a', emissiveIntensity: 0.7 })); s.position.y = 2.9; g.add(s);
+  } else if (nd.look === 'shell') {
+    // 口を開けた貝と真珠
+    for (const [ry, tilt, y] of [[0, -0.12, 0.28], [0, -1.15, 0.5]]) {
+      const parts = [];
+      for (let i = 0; i < 7; i++) {
+        const a = -1.2 + i * 0.4;
+        parts.push({ geo: new THREE.SphereGeometry(0.5, 10, 6), color: i % 2 ? '#ffc4e2' : '#fff1f8', matrix: new THREE.Matrix4().compose(new THREE.Vector3(Math.sin(a) * 0.55, 0, Math.cos(a) * 0.55), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, a, 0)), new THREE.Vector3(0.42, 0.26, 1.15)) });
+      }
+      const m = new THREE.Mesh(merge(parts), toon('#fff', { vertexColors: true }));
+      m.position.set(0, y, -0.35); m.rotation.set(tilt, ry, 0); g.add(m);
+    }
+    const s = new THREE.Mesh(new THREE.IcosahedronGeometry(0.3, 3), toon('#fff8ff', { emissive: '#ffd9f0', emissiveIntensity: 0.5, gem: true })); s.position.set(0, 0.68, 0.28); g.add(s);
+  } else if (nd.look === 'ember') {
+    const m = new THREE.Mesh(new THREE.DodecahedronGeometry(0.95, 0), toon('#5b3f52', { flatShading: true })); m.position.y = 0.45; m.scale.y = 0.75; g.add(m);
+    for (const [x, y, z, s] of [[0.2, 1.05, 0.15, 0.46], [-0.45, 0.8, 0.3, 0.33], [0.55, 0.65, 0.5, 0.27]]) {
+      const c2 = new THREE.Mesh(new THREE.OctahedronGeometry(s, 0), toon(c, { emissive: '#ff5a1f', emissiveIntensity: 0.9, flatShading: true, gem: true })); c2.position.set(x, y, z); c2.rotation.set(x, y, z); g.add(c2);
+    }
   } else {
     for (const [x, z, h, rz] of [[0, 0, 1.9, 0], [0.45, 0.2, 1.2, 0.4], [-0.4, 0.25, 1.3, -0.35]]) {
-      const m = new THREE.Mesh(new THREE.OctahedronGeometry(1, 0), toon(c, { emissive: c, emissiveIntensity: 0.35, flatShading: true }));
+      const m = new THREE.Mesh(new THREE.OctahedronGeometry(1, 0), toon(c, { emissive: c, emissiveIntensity: 0.35, flatShading: true, gem: true }));
       m.scale.set(0.35, h / 2, 0.35); m.position.set(x, h * 0.45, z); m.rotation.z = rz; g.add(m);
     }
   }

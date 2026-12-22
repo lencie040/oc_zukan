@@ -137,23 +137,6 @@ export function cloudTexture() {
   });
 }
 
-export function seaTexture() {
-  return canvasTexture('sea', 512, 512, (g, w, h) => {
-    g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h);
-    const rnd = mulberry32(42);
-    for (let i = 0; i < 260; i++) {
-      const x = rnd() * w, y = rnd() * h, r = 20 + rnd() * 70;
-      const a = 0.05 + rnd() * 0.12;
-      for (const [ox, oy] of [[0, 0], [w, 0], [-w, 0], [0, h], [0, -h]]) {
-        const gr = g.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, r);
-        gr.addColorStop(0, `rgba(120,140,200,${a})`);
-        gr.addColorStop(1, 'rgba(120,140,200,0)');
-        g.fillStyle = gr; g.beginPath(); g.arc(x + ox, y + oy, r, 0, Math.PI * 2); g.fill();
-      }
-    }
-  });
-}
-
 // 文字の看板テクスチャ
 export function signTexture(text, sub, color = '#6aa8ff', key = '') {
   return canvasTexture('sign:' + text + sub + color + key, key ? 640 : 512, 200, (g, w, h) => {

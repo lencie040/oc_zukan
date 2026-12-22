@@ -1,4 +1,4 @@
-import { G, gainResource, writeSave } from './game.js';
+import { G, gainResource, writeSave, record } from './game.js';
 import { MAPS } from './data.js';
 import { atPier } from './shore.js';
 import { rankText } from './ranks.js';
@@ -69,6 +69,7 @@ export function createAngler(refresh, announce, records) {
     if (reason === 'land' && valid()) {
       gainResource(id);
       announce(recordCatch(lifeOf(G.save),id));
+      record('fish',id);
       writeSave();
       audio.sfx('unlock');
     } else {

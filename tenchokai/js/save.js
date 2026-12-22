@@ -3,6 +3,7 @@
 import { CHARACTERS, ITEMS, MAPS, START_MAP, AWAKEN } from './data.js';
 import { crops, meals } from './life.js';
 import { fish } from './fishing.js';
+import { normalizeLog, normalizeCharms } from './journal.js';
 
 export const MAX_LV = 30;
 const MAX_COUNT = 1e9;
@@ -74,6 +75,8 @@ export function normalizeSave(raw, defaults) {
   if (!placed) { s.map = Object.hasOwn(MAPS, raw.map) ? raw.map : START_MAP; s.x = 0; s.z = 8; }
   s.settings = settings(raw.settings, defaults);
   if (raw.life !== undefined) s.life = life(raw.life);
+  if (raw.log !== undefined) s.log = normalizeLog(raw.log);
+  if (raw.charms !== undefined || raw.charm !== undefined) Object.assign(s, normalizeCharms(raw));
   if (!isObj(raw.sights)) delete s.sights;
   if (isObj(raw.pvp)) s.pvp = { wins: int(raw.pvp.wins, 0, MAX_COUNT, 0), losses: int(raw.pvp.losses, 0, MAX_COUNT, 0) };
   else delete s.pvp;

@@ -166,6 +166,107 @@ const DRAW = {
     g.beginPath(); g.moveTo(128, 40); g.lineTo(128, 110); g.strokeStyle = 'rgba(61,53,102,0.5)'; g.stroke();
     eyes(g, 128, 146, 26, 11); blush(g, 128, 170, 40);
   },
+  owl(g, d) {
+    feet(g, 128, 238, 24, '#ffcf7a');
+    g.lineWidth = 3; g.strokeStyle = LINE; g.lineJoin = 'round';
+    for (const s of [-1, 1]) { g.beginPath(); g.moveTo(128 + s * 34, 84); g.lineTo(128 + s * 66, 30); g.lineTo(128 + s * 78, 100); g.closePath(); g.fillStyle = d.accent; g.fill(); g.stroke(); }
+    circle(g, 128, 156, 80, grad(g, 128, 150, 84, '#ffffff', d.color));
+    for (const s of [-1, 1]) { g.beginPath(); g.moveTo(128 + s * 74, 120); g.quadraticCurveTo(128 + s * 118, 170, 128 + s * 72, 222); g.quadraticCurveTo(128 + s * 54, 170, 128 + s * 74, 120); g.fillStyle = d.accent; g.fill(); g.stroke(); }
+    g.strokeStyle = d.accent; g.lineWidth = 4;
+    for (const [x, y] of [[108, 196], [128, 204], [148, 196], [118, 218], [138, 218]]) { g.beginPath(); g.arc(x, y, 8, 0.1 * Math.PI, 0.9 * Math.PI); g.stroke(); }
+    for (const s of [-1, 1]) circle(g, 128 + s * 32, 130, 30, '#fffdf4');
+    eyes(g, 128, 130, 30, 14);
+    g.strokeStyle = LINE; g.lineWidth = 3;
+    g.beginPath(); g.moveTo(116, 148); g.lineTo(140, 148); g.lineTo(128, 168); g.closePath(); g.fillStyle = '#ffb347'; g.fill(); g.stroke();
+    blush(g, 128, 168, 48);
+  },
+  jelly(g, d) {
+    g.lineJoin = 'round'; g.lineCap = 'round';
+    for (let i = 0; i < 6; i++) {
+      const x = 74 + i * 21.6, sway = (i % 2 ? 1 : -1) * 13;
+      for (const [w, c] of [[13, LINE], [7, i % 2 ? d.accent : d.color]]) {
+        g.lineWidth = w; g.strokeStyle = c; g.beginPath(); g.moveTo(x, 150);
+        g.bezierCurveTo(x + sway, 180, x - sway, 206, x + sway * 0.5, 238 - (i % 3) * 7); g.stroke();
+      }
+    }
+    g.lineWidth = 3.5; g.strokeStyle = LINE;
+    g.beginPath(); g.moveTo(34, 152); g.bezierCurveTo(30, 40, 226, 40, 222, 152);
+    for (let i = 0; i < 6; i++) g.quadraticCurveTo(222 - i * 31.3 - 15.6, 180, 222 - (i + 1) * 31.3, 152);
+    g.closePath(); g.fillStyle = grad(g, 128, 108, 96, '#ffffff', d.color); g.fill(); g.stroke();
+    g.globalAlpha = 0.55; g.fillStyle = d.accent;
+    for (const [x, y, rx, ry, r] of [[128, 82, 18, 11, 0], [84, 100, 13, 9, -0.5], [172, 100, 13, 9, 0.5]]) { g.beginPath(); g.ellipse(x, y, rx, ry, r, 0, Math.PI * 2); g.fill(); }
+    g.globalAlpha = 1;
+    eyes(g, 128, 130, 30, 12); blush(g, 128, 150, 46);
+  },
+  seahorse(g, d) {
+    g.lineWidth = 3.5; g.strokeStyle = LINE; g.lineJoin = 'round';
+    // 背びれ
+    g.beginPath(); g.moveTo(164, 108); g.quadraticCurveTo(226, 112, 214, 170); g.quadraticCurveTo(190, 160, 168, 178); g.closePath(); g.fillStyle = d.accent; g.fill(); g.stroke();
+    // 胴としっぽ
+    g.beginPath(); g.moveTo(100, 104); g.bezierCurveTo(70, 160, 90, 206, 134, 212); g.bezierCurveTo(166, 216, 168, 246, 140, 246); g.bezierCurveTo(124, 246, 120, 232, 132, 230);
+    g.bezierCurveTo(108, 224, 96, 248, 128, 253); g.bezierCurveTo(196, 260, 206, 200, 174, 180); g.bezierCurveTo(192, 140, 176, 112, 160, 96); g.closePath();
+    g.fillStyle = grad(g, 128, 156, 86, '#f4fffb', d.color); g.fill(); g.stroke();
+    g.strokeStyle = 'rgba(61,53,102,.35)'; for (const y of [140, 158, 176]) { g.beginPath(); g.moveTo(94, y); g.quadraticCurveTo(118, y + 9, 140, y); g.stroke(); }
+    g.strokeStyle = LINE;
+    // 冠と頭、長い口
+    g.beginPath(); g.moveTo(96, 52); g.lineTo(100, 18); g.lineTo(120, 38); g.lineTo(136, 10); g.lineTo(148, 40); g.lineTo(172, 26); g.lineTo(166, 60); g.closePath(); g.fillStyle = d.accent; g.fill(); g.stroke();
+    g.beginPath(); g.roundRect(30, 88, 66, 26, 12); g.fillStyle = d.color; g.fill(); g.stroke();
+    circle(g, 128, 86, 50, grad(g, 128, 82, 52, '#f4fffb', d.color));
+    eyes(g, 118, 82, 22, 11); blush(g, 118, 106, 32);
+  },
+  coal(g, d) {
+    feet(g, 128, 238, 30, d.accent);
+    // 頭の火
+    g.lineWidth = 3.5; g.strokeStyle = LINE; g.lineJoin = 'round';
+    g.beginPath(); g.moveTo(84, 98); g.quadraticCurveTo(70, 60, 98, 38); g.quadraticCurveTo(102, 56, 114, 56); g.quadraticCurveTo(112, 22, 142, 6); g.quadraticCurveTo(140, 40, 160, 54); g.quadraticCurveTo(168, 48, 166, 34); g.quadraticCurveTo(192, 64, 174, 98); g.closePath();
+    g.fillStyle = d.accent; g.fill(); g.stroke();
+    g.beginPath(); g.moveTo(104, 98); g.quadraticCurveTo(104, 72, 130, 54); g.quadraticCurveTo(134, 74, 152, 98); g.closePath(); g.fillStyle = '#fff0a8'; g.fill();
+    g.beginPath(); g.moveTo(60, 118); g.lineTo(98, 84); g.lineTo(162, 82); g.lineTo(202, 122); g.lineTo(206, 186); g.lineTo(168, 226); g.lineTo(88, 226); g.lineTo(50, 184); g.closePath();
+    g.fillStyle = grad(g, 128, 150, 92, '#a3778a', d.color); g.fill(); g.stroke();
+    g.strokeStyle = d.accent; g.lineWidth = 5; g.beginPath(); g.moveTo(62, 176); g.lineTo(84, 188); g.lineTo(78, 210); g.moveTo(196, 140); g.lineTo(178, 152); g.lineTo(188, 172); g.moveTo(140, 86); g.lineTo(146, 102); g.stroke();
+    eyes(g, 128, 146, 30, 13);
+    g.fillStyle = 'rgba(255,150,80,.6)'; for (const s of [-1, 1]) { g.beginPath(); g.ellipse(128 + s * 48, 170, 11, 6, 0, 0, Math.PI * 2); g.fill(); }
+    g.lineWidth = 3; g.strokeStyle = LINE; g.beginPath(); g.arc(128, 170, 9, 0.1 * Math.PI, 0.9 * Math.PI); g.stroke();
+  },
+  lizard(g, d) {
+    g.lineWidth = 3.5; g.strokeStyle = LINE; g.lineJoin = 'round';
+    // しっぽの火
+    g.beginPath(); g.moveTo(170, 206); g.bezierCurveTo(236, 212, 236, 150, 212, 136); g.lineTo(196, 152); g.bezierCurveTo(212, 172, 196, 186, 166, 176); g.closePath(); g.fillStyle = d.color; g.fill(); g.stroke();
+    g.beginPath(); g.moveTo(186, 146); g.quadraticCurveTo(182, 104, 206, 82); g.quadraticCurveTo(208, 100, 222, 100); g.quadraticCurveTo(240, 128, 222, 146); g.closePath(); g.fillStyle = d.accent; g.fill(); g.stroke();
+    feet(g, 122, 238, 32, '#ffe3c8');
+    g.beginPath(); g.ellipse(124, 184, 58, 52, 0, 0, Math.PI * 2); g.fillStyle = grad(g, 124, 184, 62, '#ffd9b8', d.color); g.fill(); g.stroke();
+    g.beginPath(); g.ellipse(120, 196, 34, 36, 0, 0, Math.PI * 2); g.fillStyle = '#fff1d8'; g.fill();
+    // えりまき
+    g.beginPath(); g.moveTo(52, 116); g.lineTo(24, 88); g.lineTo(52, 72); g.lineTo(44, 38); g.lineTo(82, 48); g.lineTo(98, 20); g.lineTo(124, 42); g.lineTo(152, 20); g.lineTo(166, 48); g.lineTo(204, 38); g.lineTo(194, 74); g.lineTo(222, 90); g.lineTo(194, 118); g.closePath();
+    g.fillStyle = d.accent; g.fill(); g.stroke();
+    g.beginPath(); g.ellipse(122, 108, 66, 52, 0, 0, Math.PI * 2); g.fillStyle = grad(g, 122, 104, 66, '#ffe3cc', d.color); g.fill(); g.stroke();
+    eyes(g, 122, 102, 32, 13); blush(g, 122, 126, 46);
+    g.beginPath(); g.arc(122, 124, 13, 0.1 * Math.PI, 0.9 * Math.PI); g.stroke();
+  },
+  phoenix(g, d) {
+    g.lineWidth = 3.5; g.strokeStyle = LINE; g.lineJoin = 'round';
+    // 尾羽
+    for (const [dx, h, c] of [[-46, 30, d.accent], [46, 30, d.accent], [-24, 14, d.color], [24, 14, d.color], [0, 4, '#ffb347']]) {
+      g.beginPath(); g.moveTo(128 + dx * 0.3, 190); g.quadraticCurveTo(128 + dx * 1.7, 214, 128 + dx * 1.35, 252 - h); g.quadraticCurveTo(128 + dx * 0.5, 240 - h * 0.4, 128 - dx * 0.1, 196); g.closePath(); g.fillStyle = c; g.fill(); g.stroke();
+    }
+    // 炎のつばさ
+    for (const s of [-1, 1]) {
+      g.save(); g.translate(128, 0); g.scale(s, 1);
+      g.beginPath(); g.moveTo(40, 150); g.bezierCurveTo(56, 88, 84, 66, 122, 42); g.quadraticCurveTo(112, 78, 124, 92); g.quadraticCurveTo(104, 100, 118, 128); g.quadraticCurveTo(94, 128, 104, 160); g.quadraticCurveTo(76, 154, 78, 186); g.quadraticCurveTo(56, 190, 40, 176); g.closePath();
+      const w = g.createLinearGradient(30, 180, 122, 50); w.addColorStop(0, d.color); w.addColorStop(0.55, '#ff9c3f'); w.addColorStop(1, '#fff0a0');
+      g.fillStyle = w; g.fill(); g.stroke();
+      g.strokeStyle = 'rgba(255,248,210,.85)'; g.beginPath(); g.moveTo(52, 156); g.quadraticCurveTo(76, 108, 108, 72); g.moveTo(58, 170); g.quadraticCurveTo(80, 138, 100, 124); g.stroke();
+      g.strokeStyle = LINE; g.restore();
+    }
+    feet(g, 128, 236, 18, d.accent);
+    g.beginPath(); g.ellipse(128, 168, 54, 58, 0, 0, Math.PI * 2); g.fillStyle = grad(g, 128, 166, 62, '#ffe9b8', d.color); g.fill(); g.stroke();
+    g.beginPath(); g.moveTo(98, 176); for (let i = 0; i < 4; i++) g.quadraticCurveTo(105 + i * 15, 202, 113 + i * 15, 178); g.quadraticCurveTo(128, 134, 98, 176); g.fillStyle = '#fff4d2'; g.fill();
+    circle(g, 128, 108, 45, grad(g, 128, 104, 48, '#fff0cc', d.color));
+    for (const [x, y, x2, y2] of [[104, 72, 78, 34], [152, 72, 178, 34]]) { g.beginPath(); g.moveTo(x - 7, y); g.quadraticCurveTo(x2 - 4, y2 + 14, x2, y2); g.quadraticCurveTo(x2 + 10, y2 + 22, x + 9, y + 2); g.closePath(); g.fillStyle = d.accent; g.fill(); g.stroke(); }
+    eyes(g, 128, 106, 20, 11);
+    g.beginPath(); g.moveTo(115, 120); g.quadraticCurveTo(128, 112, 141, 120); g.lineTo(128, 142); g.closePath(); g.fillStyle = '#ffce4a'; g.fill(); g.stroke();
+    blush(g, 128, 124, 33);
+  },
   core(g, d) {
     // 金の枠と稲妻の紋章で、採取用の翠晶と区別する。
     function facet(points, color, stroke = false) {
@@ -194,14 +295,15 @@ const DRAW = {
   },
 };
 
-export function enemyTexture(type, def) {
-  return canvasTexture('enemy:' + type, 256, 256, (g) => {
+export function enemyTexture(type, def, shiny) {
+  if (shiny) def = { ...def, color: '#ffcf3f', accent: '#fff3b0' }; // きらめき個体は金色
+  return canvasTexture((shiny ? 'gold:' : 'enemy:') + type, 256, 256, (g) => {
     const f = DRAW[def.look] || DRAW.cloud;
     g.save();
     if (def.boss) { g.translate(128, 256); g.scale(0.92, 0.92); g.translate(-128, -256); }
     f(g, def);
     g.restore();
-    if (def.boss) crown(g, 128, 64, 30);
+    if (def.boss) crown(g, 128, def.look === 'phoenix' ? 82 : 64, 30);
   });
 }
 

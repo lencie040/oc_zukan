@@ -56,6 +56,14 @@ function scene(m) {
       path('M88 57H116V61H88ZM100 45H104V73H100Z','#ba6a42');
     case 'dynamo': return [48,112].map(x=>group(x,64,1,path('M-13 0L-6-40H6L13 0Z','#4a477e')+
       path('M-8-28H8V-24H-8ZM-10-17H10V-13H-10ZM-12-6H12V-2H-12Z','#53ebfa')+oval(0,-40,11,9,'#62f8f9'))).join('')+bolt;
+    case 'aurora': return ['#59ffbe','#8fb0ff','#b78dff'].map((c,i)=>`<path d="M${22+i*10} ${34-i*7}Q${52+i*6} ${8+i*4} ${84+i*4} ${26-i*5}T${136-i*6} ${20-i*3}" fill="none" stroke="${c}" stroke-width="6" opacity=".72"/>`).join('')+
+      gem(52,66,.8,'#b4ffe6')+gem(106,66,.72,'#c3b4ff')+gem(80,64,1.05,'#8df0ff');
+    case 'reef': return oval(80,62,40,9,'#5fd3dc')+[[48,'#ff8fae'],[112,'#ffb97e'],[96,'#b495ff']].map(([x,c])=>
+      `<path d="M${x} 66V44M${x} 56L${x-10} 46V36M${x} 52L${x+10} 42V32" fill="none" stroke="${c}" stroke-width="6"/>`).join('')+
+      path('M58 62Q58 40 74 40Q90 40 90 62Z','#ffe3f3')+oval(74,59,5,5,'#ffffff')+spark(74,30,.6);
+    case 'ember':
+    case 'crater': return path('M38 67L64 28Q80 36 96 28L122 67Z','#5b3a48')+path('M64 28Q80 36 96 28L104 40L92 38L84 56L78 40L66 48L58 38Z','#ff8a3d')+
+      oval(80,29,16,5,'#ffd45e')+spark(66,13,.5)+spark(92,8,.66);
     case 'wilds': return gem(55,65,.71,'#6973a8')+gem(106,66,.59,'#5b728f')+bolt;
     case 'lantern':
     case 'forest': return trees+pine(58,66,.98,th.treeColors[1])+pine(85,62,1.4,th.treeColors[0])+pine(106,68,.93,th.treeColors[2])+

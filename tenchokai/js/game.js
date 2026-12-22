@@ -21,6 +21,8 @@ import { audio } from './audio.js';
 import { MAX_LV, normalizeSave } from './save.js';
 import { remember, recall, prune } from './respite.js';
 import { cleanState, cleanCast, cleanEnemy } from './guard.js';
+import { note, openDay, wearCharm, familiarity, FAMILIAR_BONUS, familiarSteps, CHARMS, charmCost, charmLv, logOf } from './journal.js';
+import { SHINY, shinyRoll, shinyLoot } from './wonders.js';
 
 export { MAX_LV };
 export const SIGHT_RADIUS = 2.85;
@@ -150,6 +152,24 @@ export function kitOf(ch) {
   };
 }
 
+// 自分のキャラだけは、身につけたお守りの力もたす
+export const ownStats = (ch, cs) => wearCharm(calcStats(ch, cs), G.save);
+export function refreshStats() {
+  const p = G.player; if (!p) return;
+  const frac = p.hp / p.st.maxHp;
+  p.st = ownStats(p.ch, p.cs);
+  p.hp = Math.min(p.st.maxHp, Math.max(p.dead ? 0 : 1, Math.round(p.st.maxHp * frac)));
+  p.en = Math.min(p.en, p.st.maxEn);
+}
+
+// 天鳥日誌に書きとめて、かなったことがあれば知らせる
+export function record(kind, key = '', n = 1) {
+  if (!G.save) return;
+  const { asks, done } = note(G.save, kind, key, n);
+  if (asks.length || done.length) G.ui?.onJournal?.(asks, done);
+}
+export function refreshDay() { return openDay(G.save, G.player?.cs.lv || G.save.chars[G.save.cur].lv); }
+
 export const expNeed = (lv) => Math.round(60 * Math.pow(lv, 1.5));
 
 // ---------------------------------------------------------------------
@@ -266,7 +286,7 @@ export function createPlayer(x, z) {
   const s = G.save;
   const ch = charById(s.cur);
   const cs = s.chars[ch.id];
-  const st = calcStats(ch, cs);
+  const st = ownStats(ch, cs);
   const tx = G.charTex.get(ch.id);
   const bb = makeBillboard(tx.tex, ch.height || 2.6, tx.aspect, '#6aa8ff');
   if (tx.right) bb.facingTextures = tx;
@@ -476,6 +496,7 @@ export function updatePlayer(dt, input) {
     sparkleBurst(p.x, p.y + 0.6, p.z, '#ffdc78', 16, 3, 0.8);
     audio.sfx('unlock');
     G.ui.onSight(def.sight);
+    record('sight');
   }
   checkWarp(p);
 }
@@ -738,7 +759,8 @@ export function hitEnemy(e, power, fx) {
   const els = p.ch.elements || [];
   const mult = elemMult(els, e.def.el);
   const atk = p.st.atkF * (mealOf(G.save) === 'sushi' ? 1.1 : 1) * (1 + (p.buffs.depth?.stacks || 0) / 10);
-  let dmg = Math.round(power * atk * mult * (1 - e.defR) * rand(0.9, 1.1));
+  const known = e.def.exp ? 1 + FAMILIAR_BONUS * familiarity(G.save, e.type) : 1; // 図鑑でくわしくなった敵には少し強く
+  let dmg = Math.round(power * atk * mult * known * (1 - e.defR) * rand(0.9, 1.1));
   if (power > 0) dmg = Math.max(1, dmg);
   const f = { ...fx };
   if (hasEl(els, '氷')) f.slow = 0.25;
@@ -1126,7 +1148,7 @@ export function createEnemy(sp) {
     radius: def.size * 0.55, h: def.size * 1.6,
     state: 'idle', target: null, atkCd: rand(0.5, 1.5), wanderT: rand(1, 4), wx: sp.x, wz: sp.z,
     respawn: sp.respawn || 25, respawnT: 0, dead: false, blindT: 0, slowT: 0, stunT: 0, contrib: new Set(),
-    hpShowT: 0, bb, phase: 0, summoned: sp.summoned || false, burnT: 0, burn: 0,
+    baseHp: st.maxHp, shiny: false, reborn: false, tex, hpShowT: 0, bb, phase: 0, summoned: sp.summoned || false, burnT: 0, burn: 0,
   };
   G.scene.add(bb.root);
   e.y = G.world.heightAt(e.x, e.z);
@@ -1134,7 +1156,19 @@ export function createEnemy(sp) {
   bb.pop = sp.summoned ? 1 : 0;
   if (sp.summoned) poof(e.x, e.y + 0.4, e.z, '#ffffff', 5, 1.2);
   G.enemies.set(e.id, e);
+  if (sp.shiny) setShiny(e, true);
   return e;
+}
+// きらめき個体：金色で大きく、体力が高い。見た目と体力は全員同じになるよう、ホストが決めて伝える
+export function setShiny(e, on) {
+  if (e.shiny === on) return;
+  const k = on ? SHINY.size : 1 / SHINY.size, b = e.bb;
+  e.shiny = on;
+  const full = e.hp >= e.maxHp;
+  e.maxHp = Math.round(e.baseHp * (on ? SHINY.hp : 1));
+  if (full) e.hp = e.maxHp;
+  b.mat.map = on ? enemyTexture(e.type, e.def, true) : e.tex;
+  b.w *= k; b.h *= k; e.h *= k;
 }
 
 export function clearEnemies() {
@@ -1247,6 +1281,7 @@ function removeEnemy(e) {
 
 function resetBoss(e) {
   e.phase = 0;
+  e.reborn = false;
   e.weakened = false;
   e.windup = 0;
   e.bb.hop = 0;
@@ -1323,6 +1358,13 @@ export function spawnEnemyAttack(ev) {
   const e = G.enemies.get(ev.e);
   if (e) { e.bb.lunge = 1; e.bb.charge = ev.dl || 0.3; if (ev.dx !== undefined && Math.abs(ev.dx) > 0.1) e.bb.face = ev.dx > 0 ? -1 : 1; }
   const bossAtk = !!e?.boss;
+  if (ev.move === 'rebirth' && e) {
+    for (const tg of G.telegraphs) if (tg.owner === e) tg.cancelled = true; // 前の攻撃は消して、炎の輪だけに集中できるようにする
+    e.reborn = true; e.bb.flash = 1;
+    lightPillar(e.x, G.world.heightAt(e.x, e.z), e.z, '#ff9a3d', 20, 2.4);
+    G.ui.log(`${e.def.name}が灰の中からよみがえる！ 炎の輪から離れよう`, '#ffb36e', 'fire');
+    G.flash('#ffb067', 0.35); audio.sfx('boss');
+  }
   if (ev.move && !e) return;
   if (ev.move) e.windup = ev.dl + (ev.sweep || 0);
   if (ev.k === 'shot' || ev.k === 'fan') {
@@ -1361,18 +1403,19 @@ export function spawnEnemyAttack(ev) {
             p.gust = { dx: ev.dx, dz: ev.dz, t: 0.4 };
           }
         }
+        if (ev.move === 'plume' || ev.move === 'cross') lightPillar(sh.x, G.world.heightAt(sh.x, sh.z), sh.z, '#ff8a3d', 6, 0.3);
         if (ev.move === 'storm') lightPillar(sh.x, G.world.heightAt(sh.x, sh.z), sh.z, '#ffe358', 11, 0.34);
         if (sh.k === 'rect') {
           // 直線攻撃は線にそって光る
           for (let s = 1; s < sh.len; s += 2.5) burstFx(sh.x + sh.dx * s, sh.z + sh.dz * s, sh.w * 0.6, ev.el?.[0]);
         } else burstFx(sh.x, sh.z, sh.r || 2, ev.el?.[0]);
-        if (bossAtk && p && Math.hypot(p.x - sh.x, p.z - sh.z) < 18 && (ev.move !== 'storm' || sh === shapes[0])) {
+        if (bossAtk && p && Math.hypot(p.x - sh.x, p.z - sh.z) < 18 && (!ev.move || sh === shapes[0])) {
           G.shake(0.35); audio.sfx('boom');
         }
       },
     };
+    if (ev.pulses > 1) tg.interval = ev.interval || 1;
     if (ev.move === 'storm') {
-      tg.interval = ev.interval;
       obj.userData.mat.uniforms.uColor.value.set('#ff9324');
     }
     G.telegraphs.push(tg);
@@ -1481,16 +1524,28 @@ export function applyEnemyDamage(e, v, fx, pid) {
   if (fx?.stun) e.stunT = Math.max(e.stunT, e.boss ? fx.stun * 0.5 : fx.stun);
   if (fx?.burn) { e.burnT = 3; e.burn = fx.burn; }
   if (e.type !== 'jadeCore' && !e.target && pid && e.state !== 'return') { e.target = pid; e.state = 'chase'; }
+  if (e.hp <= 0 && e.type === 'fenix' && !e.reborn) return rebirth(e);
   if (e.hp <= 0) {
     e.hp = 0;
-    const ev = { t: 'kill', e: e.id, by: [...e.contrib], type: e.type, lv: e.lv, x: e.x, z: e.z };
+    const ev = { t: 'kill', e: e.id, by: [...e.contrib], type: e.type, lv: e.lv, x: e.x, z: e.z, ...(e.shiny && { shiny: 1 }) };
     G.net.broadcast(ev);
     onEnemyKilled(ev);
   }
 }
 
+// 不死鳥は一度だけ、灰の中からよみがえる。炎の輪から離れる時間をつくる
+function rebirth(e) {
+  e.reborn = true; e.phase = 0;
+  e.hp = Math.round(e.maxHp * 0.35);
+  e.burnT = e.stunT = e.blindT = 0; e.atkCd = 3.6;
+  const ev = { move: 'rebirth', k: 'circle', x: e.x, z: e.z, r: 8.5, dl: 2.4, pw: e.power * 1.9, e: e.id, el: e.def.el };
+  G.net.broadcast({ t: 'eatk', ...ev });
+  spawnEnemyAttack(ev);
+}
+
 function respawnEnemy(e) {
   if (e.boss) resetBoss(e);
+  setShiny(e, shinyRoll(e.type));
   e.dead = false; e.hp = e.maxHp; e.x = e.sx; e.z = e.sz; e.state = 'idle'; e.target = null; e.contrib.clear();
   e.bb.root.visible = true; e.bb.mat.opacity = 1; e.stunT = 0; e.blindT = 0; e.slowT = 0; e.windup = 0;
   resetEnemyLook(e);
@@ -1523,16 +1578,17 @@ export function onEnemyKilled(ev) {
     return;
   }
   if (!ev.by.includes(G.pid)) return;
+  const shiny = ev.shiny === 1 && !ENEMIES[ev.type].boss;
   // 報酬（倒すのに関わった人それぞれがもらう）
   const p = G.player;
   const st = enemyStats(ev.type, ev.lv);
   const def = ENEMIES[ev.type];
-  let exp = st.exp;
+  let exp = Math.round(st.exp * (shiny ? SHINY.exp : 1) * (1 + (p.st.expUp || 0)));
   if (p.cs.lv - ev.lv > 5) exp = Math.round(exp * 0.3);
   const near = [...G.remotes.values()].some((r) => Math.hypot(r.x - p.x, r.z - p.z) < 22);
   if (near) exp = Math.round(exp * (1 + p.st.partyExp));
   gainExp(exp);
-  const silver = Math.round(ev.lv * rand(2, 5) * (def.boss ? 12 : 1));
+  const silver = Math.round(ev.lv * rand(2, 5) * (def.boss ? 12 : shiny ? SHINY.silver : 1) * (1 + (p.st.silverUp || 0)));
   G.save.silver += silver;
   const got = [], gotIcons = [];
   for (const [item, ch] of Object.entries(def.drops || {})) {
@@ -1545,6 +1601,9 @@ export function onEnemyKilled(ev) {
       gotIcons.push(ITEMS[id].icon);
     }
   }
+  if (shiny) for (const [id, n] of Object.entries(shinyLoot(ev.type, G.world.def.zone))) {
+    gainResource(id, n); got.push(`${ITEMS[id].name}×${n}`); gotIcons.push(ITEMS[id].icon);
+  }
   if (Math.random() < 0.06 && !def.boss) { addItem('potion', 1); got.push('回復薬'); gotIcons.push('potion'); }
   if (hasEl(p.ch.elements, '闇')) healPlayer(Math.round(p.st.maxHp * 0.05), true);
   const gy = G.world.heightAt(ev.x, ev.z);
@@ -1556,6 +1615,19 @@ export function onEnemyKilled(ev) {
   else audio.sfx('coin');
   G.ui.log(`${def.name} Lv${ev.lv} をたおした　+${exp}EXP +${silver}シルバー ${got.join(' ')}`, def.boss ? '#ffd36e' : '#ffffff');
   G.ui.tut?.('kill');
+  const before = familiarity(G.save, ev.type);
+  record('kill', ev.type);
+  if (def.boss) record('boss', ev.type);
+  if (shiny) {
+    record('shiny', ev.type);
+    G.ui.banner(`きらめく${def.name}をたおした！`, '素材をたくさん落とした', 'gold');
+    lightPillar(ev.x, gy, ev.z, '#ffe28a', 14, 1.6); G.flash('#fff1b8', 0.3); audio.sfx('unlock');
+  }
+  const stars = familiarity(G.save, ev.type);
+  if (stars > before) {
+    G.ui.toast(`${def.name}にくわしくなった！ ${'★'.repeat(stars)}　与えるダメージ +${Math.round(stars * FAMILIAR_BONUS * 100)}%`, 'good');
+    G.ui.log(`いきもの図鑑：${def.name} ${'★'.repeat(stars)}（${familiarSteps(ev.type)[stars - 1]}体）`, '#ffe08a', 'paw');
+  }
   if (def.boss) {
     G.ui.banner(`${def.name} 撃破！`, '絆の結晶を手にいれた', 'gold');
     G.flash('#fff4d0', 0.55);
@@ -1581,7 +1653,7 @@ export function gainExp(v) {
   while (cs.lv < MAX_LV && cs.exp >= expNeed(cs.lv)) { cs.exp -= expNeed(cs.lv); cs.lv++; up = true; }
   if (up) {
     const frac = p.hp / p.st.maxHp;
-    p.st = calcStats(p.ch, cs);
+    p.st = ownStats(p.ch, cs);
     p.hp = Math.max(p.hp, Math.round(p.st.maxHp * frac));
     p.hp = p.st.maxHp; p.en = p.st.maxEn;
     floater(p.x, p.y + p.bb.h + 0.8, p.z, `LEVEL UP!`, '#ffd36e', true, 'level');
@@ -1592,6 +1664,7 @@ export function gainExp(v) {
     G.flash('#fff1c4', 0.35);
     audio.sfx('levelup');
     G.ui.levelUp?.(cs.lv);
+    record('level');
     G.ui.log(`${p.ch.short} が Lv${cs.lv} になった！　HP・エネルギー全回復`, '#ffd36e');
     writeSave();
   }
@@ -1644,6 +1717,7 @@ function finishGather(p, n) {
   audio.sfx('gather');
   G.ui.fly?.(n.x, ny + 1, n.z, it.icon, 'bag');
   G.ui.tut?.('gather');
+  record('gather', n.def.item, amt);
   G.ui.log(`${it.name} を ${amt}個 採取した`, '#bff3df', it.icon);
   if (G.net.authority) applyGather(n.id);
   else { setNode(n.id, n.charges - 1); G.net.toHost({ t: 'gather', n: n.id }); }
@@ -1697,7 +1771,7 @@ export function upsertRemote(raw) {
   const lv = Math.max(1, Math.min(MAX_LV, s.lv | 0)), stars = Math.max(0, Math.min(AWAKEN.length, s.stars | 0));
   if (!r.st || lv !== r.lv || stars !== r.stars) r.st = calcStats(ch, { lv, stars });
   r.lv = lv; r.stars = stars;
-  r.tx = s.x; r.tz = s.z; r.hp = s.hp; r.maxHp = r.mhp = s.mhp; r.name = s.n || r.name; r.dead = !!s.d; r.mv = s.m; r.f = s.f; r.seen = G.t;
+  r.tx = s.x; r.tz = s.z; r.hp = s.hp; r.maxHp = r.mhp = s.mhp; r.name = s.n || r.name; r.ti = s.ti || ''; r.dead = !!s.d; r.mv = s.m; r.f = s.f; r.seen = G.t;
   r.bb.hop = clamp(Number(s.lift) || 0, 0, 1.6);
   r.def = { name: r.name, el: ch.elements };
 }
@@ -1764,7 +1838,7 @@ function emitCast(c) {
 //  ネットワーク用のスナップショット
 // ---------------------------------------------------------------------
 export function enemySnapshotFull(e) {
-  return { id: e.id, type: e.type, lv: e.lv, x: +e.x.toFixed(2), z: +e.z.toFixed(2), sx: e.sx, sz: e.sz, hp: Math.round(e.hp), dead: e.dead, blindT: e.blindT, summoned: e.summoned, respawn: e.respawn, respawnT: e.dead ? +e.respawnT.toFixed(1) : 0, weakened: e.weakened, phase: e.phase };
+  return { id: e.id, type: e.type, lv: e.lv, x: +e.x.toFixed(2), z: +e.z.toFixed(2), sx: e.sx, sz: e.sz, hp: Math.round(e.hp), dead: e.dead, blindT: e.blindT, summoned: e.summoned, respawn: e.respawn, respawnT: e.dead ? +e.respawnT.toFixed(1) : 0, weakened: e.weakened, phase: e.phase, shiny: e.shiny, reborn: e.reborn };
 }
 export function enemySnapshots() {
   const out = [];
@@ -1797,6 +1871,7 @@ export function applySpawn(raw) {
   if (!s) return;
   const e = G.enemies.get(s.id) || createEnemy(s);
   if (e.type !== s.type) return;
+  setShiny(e, s.shiny);
   e.dead = false; e.hp = s.hp; e.x = e.tx = s.x; e.z = e.tz = s.z; e.stunned = false; e.blindT = 0; e.dieT = 0; e.respawnT = 0;
   resetEnemyLook(e);
 }
@@ -1806,7 +1881,8 @@ export function replaceEnemies(rows) {
   for (const raw of rows.slice(0, 200)) {
     const s = cleanEnemy(raw);
     if (!s) continue;
-    const e = createEnemy({ id: s.id, type: s.type, x: s.x, z: s.z, lv: s.lv, summoned: s.summoned, respawn: s.respawn });
+    const e = createEnemy({ id: s.id, type: s.type, x: s.x, z: s.z, lv: s.lv, summoned: s.summoned, respawn: s.respawn, shiny: s.shiny });
+    e.reborn = s.reborn;
     e.phase = s.phase || 0; e.weakened = !!s.weakened;
     e.sx = s.sx; e.sz = s.sz; e.hp = s.hp; e.dead = s.dead; e.blindT = s.blindT; e.respawnT = s.dead ? s.respawnT || s.respawn : 0;
     if (e.dead) e.bb.root.visible = false;
@@ -1850,6 +1926,10 @@ function updateEnemyVisuals(dt) {
     animateBillboard(e.bb, dt, e.moving, G.t + e.sx, 0.8);
     if (e.blindT > 0) e.bb.mat.color.multiplyScalar(0.65).lerp(blindColor, 0.4);
     if (e.stunT > 0 || e.stunned) e.bb.mat.rotation = Math.sin(G.t * 20) * 0.08;
+    if (e.shiny && !G.save.settings.reduceMotion && (e.glitT = (e.glitT || 0) - dt) <= 0) {
+      e.glitT = 0.32;
+      sparkleBurst(e.x + rand(-0.6, 0.6), e.y + rand(0.3, 1) * e.h, e.z, '#ffe27a', 2, 1.1, 0.7, 0.5);
+    }
     e.moving = false;
   }
 }
@@ -1900,7 +1980,7 @@ export function tryAwaken(ch) {
   if (!spendItems(step.cost, true)) return '素材が足りません';
   G.save.silver -= step.silver;
   cs.stars++;
-  if (G.player && G.player.ch.id === ch.id) { G.player.st = calcStats(ch, cs); }
+  if (G.player && G.player.ch.id === ch.id) { G.player.st = ownStats(ch, cs); }
   writeSave();
   return null;
 }
@@ -1908,7 +1988,27 @@ export function tryCraft(r) {
   if (!spendItems(r.cost, true)) return '素材が足りません';
   addItem(r.out, r.n);
   G.ui.tut?.('craft');
+  record('craft');
   writeSave();
   return null;
+}
+// お守りを作る・強くする。はじめて作ったときは、そのまま身につける
+export function tryCharm(id) {
+  const lv = charmLv(G.save, id), step = Object.hasOwn(CHARMS, id) ? charmCost(id, lv) : null;
+  if (!step) return 'これ以上強くできません';
+  if (G.save.silver < step.silver) return 'シルバーが足りません';
+  if (!spendItems(step.cost, true)) return '素材が足りません';
+  G.save.silver -= step.silver;
+  (G.save.charms ??= {})[id] = lv + 1;
+  G.save.charm ||= id;
+  refreshStats();
+  record('charm');
+  writeSave();
+  return null;
+}
+export function wear(id) {
+  if (id && !charmLv(G.save, id)) return;
+  G.save.charm = id;
+  refreshStats(); writeSave();
 }
 export { RECIPES, ZONE_LABEL };

@@ -94,6 +94,7 @@ export class PvPSession {
       const stat = G.save.pvp ??= { wins: 0, losses: 0 };
       if (won) {
         stat.wins++;
+        G.ui.onWin?.();
         G.ui.toast(nameOf(msg.loser) + ' に勝利！', 'good');
         if (p.target?.pid === msg.loser) p.target = null;
       } else stat.losses++;

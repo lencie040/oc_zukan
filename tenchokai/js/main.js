@@ -8,10 +8,12 @@ import { keyOf, isShortcut, typing } from './keys.js';
 import { buildWorld } from './world.js';
 import {
   G, newSave, loadSave, writeSave, lockSave, rememberWorld, restoreWorld, loadCharTextures, createPlayer, createEnemy, clearEnemies, clearTransient,
-  updateGame, castSlot, usePotion, nearestEnemy, upsertRemote, removeRemote, clearRemotes, remoteCast,
+  updateGame, castSlot, record, refreshDay, setShiny, usePotion, nearestEnemy, upsertRemote, removeRemote, clearRemotes, remoteCast,
   applyEnemyDamage, applyGather, setNode, applySpawn, enemySnapshotFull, enemySnapshots, applyEnemySnapshots, replaceEnemies,
   spawnEnemyAttack, onEnemyKilled, charById,
 } from './game.js';
+import { placeTreasure, clearTreasure, updateTreasure, chestList } from './treasure.js';
+import { shinyRoll } from './wonders.js';
 import { PvPSession } from './pvp-session.js';
 import { Net } from './net.js';
 import { createUI, showTitle } from './ui.js';
@@ -61,15 +63,17 @@ G.defaultGfx = (matchMedia('(pointer: coarse)').matches || Math.min(innerWidth, 
 function gfx() { return G.save?.settings.gfx || G.pendingSave?.settings?.gfx || G.defaultGfx; }
 const density = () => (gfx() === 'low' ? 0.5 : 1);
 
+let resScale = 1; // 重い端末では描く細かさだけを下げて、遊ぶ速さを保つ
 function applyQuality() {
   const q = gfx();
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, q === 'low' ? 1 : 1.5));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, q === 'low' ? 1 : 1.5) * resScale);
   renderer.setSize(innerWidth, innerHeight, false);
   renderer.shadowMap.enabled = q !== 'low';
   if (q === 'high') {
     if (!post) post = new PostFX(renderer);
     const s = renderer.getDrawingBufferSize(new THREE.Vector2());
     post.setSize(s.x, s.y);
+    if (G.world) post.setMood(G.world.theme);
   } else if (post) { post.dispose(); post = null; }
 }
 function onResize() { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); applyQuality(); }
@@ -169,10 +173,10 @@ G.net = net;
 
 function myState() {
   const p = G.player;
-  return { pid: G.pid, n: G.save.name, c: p.ch.id, x: +p.x.toFixed(2), z: +p.z.toFixed(2), f: p.bb.face, hp: Math.round(p.hp), mhp: p.st.maxHp, lv: p.cs.lv, stars: p.cs.stars, lift: p.buffs.float ? +p.bb.hop.toFixed(2) : 0, d: p.dead ? 1 : 0, m: p.moving ? 1 : 0 };
+  return { pid: G.pid, n: G.save.name, c: p.ch.id, x: +p.x.toFixed(2), z: +p.z.toFixed(2), f: p.bb.face, hp: Math.round(p.hp), mhp: p.st.maxHp, lv: p.cs.lv, stars: p.cs.stars, ti: G.save.log?.title || '', lift: p.buffs.float ? +p.bb.hop.toFixed(2) : 0, d: p.dead ? 1 : 0, m: p.moving ? 1 : 0 };
 }
 function remoteState(r) {
-  return { pid: r.pid, n: r.name, c: r.c, x: +r.x.toFixed(2), z: +r.z.toFixed(2), f: r.bb.face, hp: r.hp, mhp: r.mhp, lv: r.lv, stars: r.stars, lift: r.bb.hop, d: r.dead ? 1 : 0 };
+  return { pid: r.pid, n: r.name, c: r.c, x: +r.x.toFixed(2), z: +r.z.toFixed(2), f: r.bb.face, hp: r.hp, mhp: r.mhp, lv: r.lv, stars: r.stars, ti: r.ti || '', lift: r.bb.hop, d: r.dead ? 1 : 0 };
 }
 let syncT = 0;
 function netSync(dt) {
@@ -207,13 +211,14 @@ async function loadMap(id, opts = {}) {
   }
   rememberWorld();
   net.leave();
-  clearRemotes(); clearEnemies(); clearTransient();
+  clearRemotes(); clearEnemies(); clearTransient(); clearTreasure();
   if (G.world) { scene.remove(G.world.group); G.world.dispose(); }
   const w = buildWorld(id, density(), { shadows: gfx() !== 'low', reduceMotion: G.save.settings.reduceMotion });
   G.world = w;
   scene.add(w.group);
+  post?.setMood(w.theme);
   scene.fog = new THREE.Fog(w.fog, 70, w.theme.dark ? 420 : 620);
-  for (const sp of w.spawnList) createEnemy(sp);
+  for (const sp of w.spawnList) setShiny(createEnemy(sp), shinyRoll(sp.type));
   restoreWorld(); // 少し前にたおした敵や採った素材は、まだ休んでいる
 
   // 到着地点
@@ -236,11 +241,14 @@ async function loadMap(id, opts = {}) {
     G.scene.add(p.bb.root); // タイトル→ゲームのときなどに外れていても戻す
   }
   camFollow.set(x, w.heightAt(x, z), z);
+  if (refreshDay()) dayT = 0;
+  placeTreasure();
   G.save.map = id;
   writeSave();
   if (opts.via !== 'stay') ui.onMapLoaded(w);
   else ui.onMapLoaded(w, true);
   audio.music(musicFor(def));
+  record('visit', id);
   net.enabled = G.save.settings.online;
   net.join(id);
   G.player.bb.pop = opts.via === 'stay' ? 0 : 1; // 着地のぽよん
@@ -324,7 +332,7 @@ function updateMarkers(dt) {
   if (h && w && !G.warping) {
     if ((h.kind === 'enemy' || h.kind === 'player') && h.obj !== tg) { hv = h.obj; hr = Math.max(2.2, h.obj.radius * 3.2); }
     else if (h.kind === 'node') { hv = h.obj; hr = 2.6; hc = '#bff3df'; }
-    else if (h.kind === 'npc' || h.kind === 'gate') { hv = h.obj; hr = h.kind === 'gate' ? 6 : 3.6; hc = '#ffe6a8'; }
+    else if (h.kind === 'npc' || h.kind === 'gate' || h.kind === 'chest') { hv = h.obj; hr = h.kind === 'gate' ? 6 : 3.6; hc = '#ffe6a8'; }
   }
   hoverRing.visible = !!hv;
   if (hv) {
@@ -384,6 +392,7 @@ function findHover() {
   const w = G.world;
   const pts = [
     ...w.nodes.map((n) => ({ kind: 'node', obj: n, h: 1.2, r: 34 })),
+    ...chestList().map((n) => ({ kind: 'chest', obj: n, h: 0.8, r: 44 })),
     ...w.npcs.map((n) => ({ kind: 'npc', obj: n, h: 2.5, r: 60 })),
     ...(w.gate ? [{ kind: 'gate', obj: { ...w.gate, kind: 'gate', label: '星門' }, h: 3.5, r: 70 }] : []),
   ];
@@ -408,7 +417,7 @@ function clickAt() {
   }
   if (h?.kind === 'enemy') { if (p.target !== h.obj) audio.sfx('target'); p.target = h.obj; p.moveTo = null; return; }
   if (h?.kind === 'node') { p.target = null; p.moveTo = null; p.gatherNode = h.obj; audio.sfx('tap'); return; }
-  if (h?.kind === 'npc' || h?.kind === 'gate') { p.target = null; p.moveTo = null; p.interact = h.obj; audio.sfx('tap'); return; }
+  if (h?.kind === 'npc' || h?.kind === 'gate' || h?.kind === 'chest') { p.target = null; p.moveTo = null; p.interact = h.obj; audio.sfx('tap'); return; }
   const g = groundPoint(true);
   if (g) { p.moveTo = { x: g.x, z: g.z }; p.target = null; clickMarker(g); }
 }
@@ -487,6 +496,7 @@ addEventListener('keydown', (ev) => {
   if (k === 'p') ui.togglePanel('pvp');
   if (k === 'm') ui.togglePanel('map');
   if (k === 'l') ui.togglePanel('life');
+  if (k === 'j') ui.togglePanel('journal');
   if (k === 'f') interactNearest();
   if (k === ' ') { G.player.moveTo = null; G.player.target = null; ev.preventDefault(); }
 });
@@ -505,7 +515,7 @@ function targetNearest() {
 }
 function interactables() {
   const w = G.world;
-  return [...w.npcs, ...(w.gate ? [{ ...w.gate, kind: 'gate', label: '星門' }] : [])];
+  return [...chestList(), ...w.npcs, ...(w.gate ? [{ ...w.gate, kind: 'gate', label: '星門' }] : [])];
 }
 function nearestInteract() {
   const p = G.player;
@@ -547,11 +557,21 @@ function bossCheck(dt) {
 let last = performance.now();
 let running = false;
 
+let slowT = 0;
+function easeLoad(dt) {
+  // 27コマ/秒を下回る状態が4秒つづいたら、1段ずつ細かさを下げる（読みこみ直後のひっかかりは数えない）
+  if (dt > 0.2 || G.warping || document.hidden) { slowT = 0; return; }
+  slowT = Math.max(0, slowT + (dt > 1 / 27 ? dt : -dt * 2));
+  if (slowT < 4 || resScale < 0.6) return;
+  slowT = 0; resScale *= 0.82;
+  applyQuality();
+}
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.25, (now - last) / 1000);
   last = now;
   if (!running) return;
+  easeLoad(dt);
   tick(dt);
 }
 function tick(dt) {
@@ -570,6 +590,8 @@ function tick(dt) {
     pvp.tick();
     if (duel?.active !== pvp.duel?.active) syncT = 0;
     netSync(dt);
+    updateTreasure(dt);
+    if ((dayT -= dt) <= 0) { dayT = 20; if (refreshDay()) { placeTreasure(); ui.onNewDay(); } }
     ui.setPrompt(G.player.dead ? null : nearestInteract());
     bossCheck(dt);
   }
@@ -586,7 +608,7 @@ function tick(dt) {
   autosaveT -= dt;
   if (autosaveT <= 0) { autosaveT = 10; writeSave(); }
 }
-let autosaveT = 10;
+let autosaveT = 10, dayT = 20;
 addEventListener('beforeunload', () => { writeSave(); net.leave(); });
 // スマホでは beforeunload が来ないことがある
 addEventListener('pagehide', () => { writeSave(); net.leave(); });
@@ -616,7 +638,7 @@ function mapFailed(err) {
 const api = {
   loadMap: (id, opts) => loadMap(id, opts).catch(mapFailed),
   setOnline: (on) => { net.enabled = on; if (G.world) net.join(G.world.id); if (!on) ui.status('オフライン'); },
-  applyQuality: (reload) => { applyQuality(); if (reload && G.world && G.player) loadMap(G.world.id, { via: 'stay' }).catch(mapFailed); },
+  applyQuality: (reload) => { resScale = 1; applyQuality(); if (reload && G.world && G.player) loadMap(G.world.id, { via: 'stay' }).catch(mapFailed); },
   targetNearest: () => targetNearest(),
   interact: () => interactNearest(),
   zoom: (d) => { camDistT = THREE.MathUtils.clamp(camDistT + d, 12, 46); },
@@ -634,7 +656,7 @@ async function boot() {
   try { await Promise.race([document.fonts?.load('800 62px "M PLUS Rounded 1c"'), wait(2500)]); } catch { /* */ }
   await Promise.all([
     loadCharTextures((k) => ui.loadingProgress(k)),
-    initIcons(['fishing', 'spark', 'chara', 'craft', 'shop', 'bank', 'gate', 'dungeon', 'crown', 'warning',
+    initIcons(['chest', 'comet', 'fire', 'paw', 'medal', 'journal', 'fishing', 'spark', 'chara', 'craft', 'shop', 'bank', 'gate', 'dungeon', 'crown', 'warning',
       ...Object.values(ITEMS).map(it => it.icon), ...Object.values(KIT_ITEMS).map(it => it.icon)]),
   ]);
   if (params.has('autostart')) {

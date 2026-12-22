@@ -4,14 +4,18 @@ import { nextWaypoint } from './travel.js';
 import { createLifePanel } from './life-ui.js';
 import { mealOf, meals } from './life.js';
 import { BOSS_HINTS } from './bosses.js';
+import { createJournal } from './journal-ui.js';
+import { titleOf, askText } from './journal.js';
+import { enemyTexture } from './sprites.js';
+import { openChest, chestList, starList } from './treasure.js';
 import { paintSky, dial } from './sky.js';
 // 画面の表示（HUD・パネル・頭の上の表示・ダメージ数字・ミニマップ・ガイド・タイトル）
 import * as THREE from '../lib/three.module.min.js';
 import {
-  CHARACTERS, ITEMS, KIT_ITEMS, MAPS, NODES, TOWNS, RECIPES, SHOP, AWAKEN, ELEMENTS, STAT_LABELS,
+  CHARACTERS, ITEMS, KIT_ITEMS, MAPS, NODES, TOWNS, RECIPES, SHOP, AWAKEN, ELEMENTS, STAT_LABELS, ENEMIES,
 } from './data.js';
 import {
-  G, calcStats, kitOf, inShape, expNeed, slotInfo, castSlot, usePotion, revivePlayer, writeSave, resetSave,
+  G, ownStats, kitOf, inShape, expNeed, slotInfo, castSlot, usePotion, revivePlayer, writeSave, resetSave,
   tryUnlock, tryAwaken, tryCraft, unlockCost, countItem, addItem, refreshPlayerChar, elemMult, MAX_LV, SIGHT_RADIUS,
 } from './game.js';
 import { ZONE_COLORS, ZONE_LABEL } from './world.js';
@@ -33,6 +37,7 @@ const NPC_INFO = {
   bank: { name: '倉庫', verb: '倉庫をひらく' },
   fishing: { name: '釣り桟橋', verb: '釣りをする' },
   gate: { name: '星門', verb: '星門をひらく' },
+  chest: { name: '空の宝箱', verb: '宝箱をあける' },
 };
 // ---------------------------------------------------------------------
 //  ステータスのレーダー（六角形）
@@ -311,6 +316,7 @@ export function createUI(api) {
     buildMinimapBase(w);
     if (!quiet) ui.closePanel(true);
     renderGuide();
+    ui.journalPip();
   };
 
   // ---------------- スキルバー ----------------
@@ -502,10 +508,11 @@ export function createUI(api) {
   // ターゲット枠
   const iconCache = new Map();
   function enemyIcon(e) {
-    if (iconCache.has(e.type)) return iconCache.get(e.type);
+    const key = e.type + (e.shiny ? '*' : '');
+    if (iconCache.has(key)) return iconCache.get(key);
     let url = '';
-    try { const im = e.bb.mat.map?.image; if (im?.toDataURL) url = im.toDataURL(); } catch { /* */ }
-    iconCache.set(e.type, url);
+    try { url = enemyTexture(e.type, e.def, !!e.shiny).image.toDataURL(); } catch { /* 絵が作れない環境では空にする */ }
+    iconCache.set(key, url);
     return url;
   }
   let tgtShown = null;
@@ -576,7 +583,7 @@ export function createUI(api) {
   // レベルアップ
   ui.levelUp = (lv) => {
     const p = G.player;
-    const prev = calcStats(p.ch, { ...p.cs, lv: lv - 1 });
+    const prev = ownStats(p.ch, { ...p.cs, lv: lv - 1 });
     const gains = [`最大HP ${prev.maxHp}→${p.st.maxHp}`];
     if (p.st.maxEn !== prev.maxEn) gains.push(`エナジー ${prev.maxEn}→${p.st.maxEn}`);
     ui.banner(`LEVEL UP!  Lv${lv}`, gains.join('　'), 'gold', 'level');
@@ -716,6 +723,9 @@ export function createUI(api) {
       <li><b>敵の攻撃</b>：足もとに赤い予告が出たら、満ちる前に外へ。</li>
       <li><b>ダンジョン</b>：ボスを倒すと「絆の結晶」。キャラの解放や高い覚醒に使います。</li>
       <li><b>P またはミニマップ下の PvP</b> で対戦。青は双方の同意で決闘、黄・赤では自由に攻撃できます。赤での敗北はバッグの素材を半分失います。</li>
+      <li><b>天鳥日誌（J）</b>：毎日3つのおねがい、いきもの図鑑、称号のもらえる実績、1つだけ身につけられるお守りがあります。</li>
+      <li><b>空の宝箱</b>：町のほかの島に毎日あらわれます。近づくとミニマップにうつります。<b>星降りの刻</b>は20分ごとに3分間、流れ星が近くに落ちてきます。</li>
+      <li><b>きらめき個体</b>：まれに出る金色の敵。強いかわりに、経験値も素材もたっぷり。</li>
       <li><b>オンライン</b>：同じマップにいる人と一緒に敵を倒せます（倒した人それぞれに報酬）。</li></ul>`;
   }
 
@@ -723,6 +733,7 @@ export function createUI(api) {
   ui.update = (dt) => {
     if (!G.player) return;
     if (openKind === 'life') lifePanel.tick();
+    if (openKind === 'journal') journal.tick();
     hudTimer -= dt;
     updateSkillbar();
     if (hudTimer <= 0) { updateBars(Math.max(dt, 0.08 - hudTimer)); hudTimer = 0.08; drawMinimap(); }
@@ -843,7 +854,7 @@ export function createUI(api) {
       // 画面上部にボスのHPが出ている間は、頭上には状態異常とターゲットだけを残す。
       if (G.nearBoss !== e) {
         hpBar(s[0], by, w, e.boss ? 7 : 5, frac, e._tr, tgt ? '#ff5d73' : '#ff8fa3');
-        if (hov || tgt || core || e.boss) outlined(`${e.def.name}  Lv${e.lv}`, s[0], by - 3, lvColor(e.lv - p.cs.lv), e.boss ? 14 : 11.5);
+        if (hov || tgt || core || e.boss) outlined(`${e.shiny ? 'きらめく' : ''}${e.def.name}  Lv${e.lv}`, s[0], by - 3, e.shiny ? '#ffe27a' : lvColor(e.lv - p.cs.lv), e.boss ? 14 : 11.5);
       }
       if (tgt) arrow(s[0], by - (e.boss ? 30 : 26) - Math.abs(Math.sin(T * 5)) * 5, Math.PI / 2, 9, '#ff5d73');
       if (e.blindT > 0) outlined('暗闇 ' + Math.ceil(e.blindT) + '秒', s[0], by + 18, '#eddcff', 12, 900, 4);
@@ -860,8 +871,9 @@ export function createUI(api) {
       const hostile = G.pvp.canAttack(r.pid);
       hpBar(s[0], s[1] - 6, 50, 4, r.mhp ? r.hp / r.mhp : 1, 0, hostile ? '#ff4766' : '#5fd38a');
       outlined(`${r.name}  Lv${r.lv || 1}`, s[0], s[1] - 9, hostile ? '#ff98ab' : '#c8ffe0', 11.5);
+      if (r.ti) outlined(titleOf(r.ti), s[0], s[1] - 22, '#ffe6a3', 9.5, 700);
       const b = bubbles.get(r.pid);
-      if (b) { b.t += dt; if (b.t > 4.5) bubbles.delete(r.pid); else bubble(b.text, s[0], s[1] - 26, b.t); }
+      if (b) { b.t += dt; if (b.t > 4.5) bubbles.delete(r.pid); else bubble(b.text, s[0], s[1] - (r.ti ? 36 : 26), b.t); }
     }
     // 自分
     if (!p.dead) {
@@ -870,8 +882,10 @@ export function createUI(api) {
         const f = p.hp / p.st.maxHp;
         if (f < 0.999) hpBar(s[0], s[1] - 6, 54, 5, f, Math.max(f, hpTrail), f < 0.3 ? '#ff6b81' : '#6fe08f');
         outlined(G.save.name, s[0], s[1] - (f < 0.999 ? 10 : 4), '#d6e8ff', 11.5);
+        const ti = G.save.log?.title;
+        if (ti) outlined(titleOf(ti), s[0], s[1] - (f < 0.999 ? 23 : 17), '#ffe6a3', 9.5, 700);
         const b = bubbles.get('self');
-        if (b) { b.t += dt; if (b.t > 4.5) bubbles.delete('self'); else bubble(b.text, s[0], s[1] - 28, b.t); }
+        if (b) { b.t += dt; if (b.t > 4.5) bubbles.delete('self'); else bubble(b.text, s[0], s[1] - (ti ? 40 : 28), b.t); }
         if (p.channel && p.channel.kind !== 'dash') {
           const k = Math.min(1, p.channel.t / p.channel.dur);
           const sb = toScreen(p.x, p.y - 0.2, p.z);
@@ -895,7 +909,7 @@ export function createUI(api) {
             !lvOk ? `Lv${o.def.lv} から採取できます` : o.charges > 0 ? `あと${o.charges}回 ・ ${coarse ? 'タップ' : 'クリック'}で採取` : '採りつくした（しばらくすると戻る）');
         } else {
           const info = NPC_INFO[o.kind] || NPC_INFO.gate;
-          pill(o.kind, info.name, s[0], s[1], '#ffd36e', `${coarse ? 'タップ' : 'クリック'}でひらく`);
+          pill(o.kind, info.name, s[0], s[1], '#ffd36e', `${coarse ? 'タップ' : 'クリック'}で${o.kind === 'chest' ? 'あける' : 'ひらく'}`);
         }
       }
     }
@@ -1058,6 +1072,9 @@ export function createUI(api) {
       g.beginPath(); g.arc(e.x * sc, e.z * sc, e.boss ? 4.5 : e === p.target ? 3 : 2.1, 0, Math.PI * 2); g.fill();
       if (e.boss) drawIcon(g, 'crown', e.x * sc, e.z * sc, 16);
     }
+    // 近くまで来た宝箱と、落ちている流れ星
+    for (const c of chestList()) if (Math.hypot(c.x - p.x, c.z - p.z) < 34) drawIcon(g, 'chest', c.x * sc, c.z * sc, 14);
+    for (const s of starList()) drawIcon(g, 'comet', s.x * sc, s.z * sc, 11);
     for (const r of G.remotes.values()) {
       g.fillStyle = G.pvp.canAttack(r.pid) ? '#ff365a' : '#2fbf6a'; g.strokeStyle = '#fff'; g.lineWidth = 1.2;
       g.beginPath(); g.arc(r.x * sc, r.z * sc, 3.4, 0, Math.PI * 2); g.fill(); g.stroke();
@@ -1179,7 +1196,22 @@ export function createUI(api) {
   }
 
   const lifePanel = createLifePanel(ui, rerender, costHtml, canPay);
+  const journal = createJournal(ui, {
+    rerender, costHtml, canPay, foeIcon: (type) => enemyIcon({ type, def: ENEMIES[type] }),
+    guideTo: (id) => { if (id === G.world.id) ui.toast('いまいる島です'); else startJourney(id); ui.closePanel(true); audio.sfx('tap'); },
+  });
+  // 受け取れるごほうびがあると、メニューの日誌に印をつける
+  ui.journalPip = () => { $('#menu button[data-p="journal"]').classList.toggle('pip', !!G.save && journal.waiting() > 0); };
+  ui.onJournal = (asks, done) => {
+    for (const a of asks) { ui.toast('おねがいがかなった！ 日誌で受け取ろう', 'good'); ui.log('日誌：' + askText(a) + ' ― かなった！', '#ffe08a', 'journal'); }
+    for (const a of done) { ui.toast(`実績「${a.name}」を達成！`, 'good'); ui.log(`実績「${a.name}」を達成！ 日誌で称号「${a.title}」を受け取れます。`, '#ffe08a', 'medal'); }
+    audio.sfx('grant');
+    ui.journalPip();
+  };
+  ui.onWin = () => { const done = journal.check(); if (done.length) ui.onJournal([], done); };
+  ui.onNewDay = () => { ui.log('日付が変わりました。新しいおねがいと宝箱が届いています。', '#ffe08a', 'journal'); ui.journalPip(); if (openKind === 'journal') rerender(); };
   ui.openInteract = (it) => {
+    if (it.kind === 'chest') { openChest(it); return; }
     if (it.kind === 'fishing') {
       lifePanel.openFishing();
       ui.openPanel('life');
@@ -1193,6 +1225,7 @@ export function createUI(api) {
     if (kind === 'pvp') show('PvP ・ 対人戦', pvpHtml(), kind, keepScroll);
     else if (kind === 'chara') show('キャラ所', charaHtml(true), kind, keepScroll);
     else if (kind === 'charaView') show('キャラ', charaHtml(false), kind, keepScroll);
+    else if (kind === 'journal') show('天鳥日誌', journal.html(), kind, keepScroll);
     else if (kind === 'life') show('暮らし', lifePanel.html(), kind, keepScroll);
     else if (kind === 'craft') {
       show('工房', `<p class="hint">表示ランク以上の素材が使えます。バッグと倉庫の低ランクから消費します。</p>` + RECIPES.map((r, i) => `
@@ -1269,7 +1302,7 @@ export function createUI(api) {
     return (atStation ? '<p class="hint">キャラの切り替え・解放・覚醒ができます。覚醒★は全ステータス+6%。</p>' : '<p class="hint">切り替え・解放・覚醒は町の「キャラ所」で。</p>') +
       CHARACTERS.map((ch) => {
         const cs = s.chars[ch.id];
-        const st = calcStats(ch, cs);
+        const st = ownStats(ch, cs);
         const kit = kitOf(ch);
         const cur = s.cur === ch.id;
         const uc = unlockCost(ch);
@@ -1430,6 +1463,11 @@ export function createUI(api) {
     if (d.life && openKind === 'life') {
       lifePanel.act(d.life);
       if (d.life.startsWith('tab:')) pbody.scrollTop = 0;
+      return;
+    }
+    if (d.j && openKind === 'journal') {
+      journal.act(d.j);
+      if (d.j.startsWith('tab:')) pbody.scrollTop = 0;
       return;
     }
     if (openKind === 'map') {
